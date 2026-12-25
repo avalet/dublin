@@ -23,7 +23,13 @@ const scorePill = document.getElementById('score-pill');
 const btnAction = document.getElementById('btn-action');
 const btnSwitchMode = document.getElementById('btn-switch-mode');
 const btnSkin = document.getElementById('btn-skin');
+const btnTour = document.getElementById('btn-tour');
+const btnPhoto = document.getElementById('btn-photo');
+const btnExitPhoto = document.getElementById('btn-exit-photo');
 const btnTime = document.getElementById('btn-time');
+const targetCompass = document.getElementById('target-compass');
+const compassArrow = document.getElementById('compass-arrow');
+const compassText = document.getElementById('compass-text');
 const btnPlaces = document.getElementById('btn-places');
 const btnMute = document.getElementById('btn-mute');
 const desktopHints = document.getElementById('desktop-hints');
@@ -124,6 +130,51 @@ const skyMat = new THREE.ShaderMaterial({
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 24, 16), skyMat);
 scene.add(skyDome);
 
+// Procedural PMREM environment reflections cached per time-of-day preset
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+pmremGenerator.compileEquirectangularShader();
+const envCache = new Map();
+function getEnvMapForPreset(p) {
+  if (envCache.has(p.id)) return envCache.get(p.id);
+  const envScene = new THREE.Scene();
+  const eSkyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      topColor: { value: new THREE.Color(p.sky).multiplyScalar(p.id === 'night' ? 0.5 : 0.85) },
+      horizonColor: { value: new THREE.Color(p.fog) },
+      bottomColor: { value: new THREE.Color(p.hemiGround) },
+    },
+    vertexShader: `varying vec3 vWP; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWP=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
+    fragmentShader: `uniform vec3 topColor,horizonColor,bottomColor; varying vec3 vWP; void main(){ float h=normalize(vWP).y; vec3 c=h>=0.0?mix(horizonColor,topColor,pow(h,0.55)):mix(horizonColor,bottomColor,pow(-h,0.55)); gl_FragColor=vec4(c,1.0); }`,
+  });
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 16, 12), eSkyMat));
+  // Subtle warm amber city-horizon glow band for night/golden window & canal reflections
+  if (p.id === 'night' || p.id === 'golden') {
+    const bandMat = new THREE.MeshBasicMaterial({
+      color: p.id === 'night' ? 0xffb35c : 0xffcc88,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: p.id === 'night' ? 0.42 : 0.32,
+    });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(88, 88, 18, 24, 1, true), bandMat);
+    band.position.y = 4;
+    envScene.add(band);
+  }
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(8, 12, 10),
+    new THREE.MeshBasicMaterial({ color: p.sunColor })
+  );
+  orb.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize().multiplyScalar(82);
+  envScene.add(orb);
+  const rt = pmremGenerator.fromScene(envScene, 0.035);
+  envCache.set(p.id, rt.texture);
+  return rt.texture;
+}
+
+// Dynamic local warm streetlamp bounce light following player near street level
+const localCityLight = new THREE.PointLight(0xffb866, 0, 110, 1.4);
+scene.add(localCityLight);
+
 // Night sky starfield + luminous crescent/full moon halo attached to skyDome
 const skyNightGroup = new THREE.Group();
 const starCount = 650;
@@ -214,7 +265,7 @@ const waterNormalTex = createWaterNormalTexture();
 // Actors & State (DEFAULT = SANTA!)
 // ---------------------------------------------------------------------------
 const audio = new DinoAudio();
-const santa = new SantaSleigh();
+const santa = new SantaSleigh(scene);
 const trex = new GoogleTRex();
 scene.add(santa.root);
 scene.add(trex.root);
@@ -232,6 +283,9 @@ let shockwaves = [];
 let state = 'loading';
 let playMode = 'santa'; // 'santa' (DEFAULT!) | 'trex'
 let timeIdx = 0;        // 0 = Christmas Eve Night!
+let tourActive = false;
+let tourTime = 0;
+let photoMode = false;
 
 // Santa flight state
 let santaPos = new THREE.Vector3(-25.0, 42.0, 96.0);
@@ -329,6 +383,9 @@ function applyTimePreset(idx) {
   skyMat.uniforms.horizonColor.value.setHex(p.fog);
   skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.id === 'night' ? 0.45 : 0.72);
   skyMat.uniforms.bottomColor.value.setHex(p.fog).multiplyScalar(0.5);
+  scene.environment = getEnvMapForPreset(p);
+  if ('environmentIntensity' in scene) scene.environmentIntensity = (p.id === 'night' ? 0.65 : 1.05);
+  localCityLight.intensity = p.id === 'night' ? 22 : (p.id === 'golden' ? 10 : 0);
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
   for (const m of stalkEmissives) m.emissiveIntensity = p.stalkBoost;
@@ -363,17 +420,18 @@ function setPlayMode(nextMode) {
   btnSwitchMode.textContent = isSanta ? '🦖 T-REX' : '🎅 SANTA';
   btnSkin.classList.toggle('hidden', isSanta);
   btnTDown.classList.toggle('hidden', !isSanta);
+  targetCompass.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
     camDist = 36.0; camPitch = 0.30;
-    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R / Click Drop Present • Drag Orbit • V Switch T-Rex • T Time';
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • Drag Orbit • V T-Rex • O Tour • H Photo • T Time';
     if (santaGame) {
       scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
     }
     audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap Slam • R Roar • Drag Orbit • Scroll Zoom • G Chrome Dino • V Santa • T Time';
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap Slam • R Roar • Drag Orbit • Scroll Zoom • G Chrome Dino • V Santa • O Tour • H Photo • T Time';
     scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 7}`;
     audio.playRoar();
   }
@@ -519,6 +577,8 @@ window.addEventListener('keydown', (e) => {
     btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
   }
   else if (code === 'KeyT') applyTimePreset(timeIdx + 1);
+  else if (code === 'KeyO') toggleTour();
+  else if (code === 'KeyH') togglePhotoMode();
   else if (code === 'KeyF') {
     if (playMode === 'santa') doPrimaryAction();
     else placesDrawer.classList.toggle('hidden');
@@ -580,11 +640,86 @@ btnTDown.addEventListener('touchend', () => { touchDown = false; });
 
 function toggleMute() { audio.setMuted(!audio.muted); btnMute.textContent = audio.muted ? '🔇' : '🔊'; }
 
+function toggleTour(forceVal = null) {
+  tourActive = forceVal !== null ? forceVal : !tourActive;
+  btnTour.classList.toggle('active', tourActive);
+  btnTour.textContent = tourActive ? '⏹ STOP' : '🎬 TOUR';
+  if (tourActive) showToast('CINEMATIC DUBLIN TOUR', 'Press O or any movement key to take back control');
+}
+
+function togglePhotoMode(forceVal = null) {
+  photoMode = forceVal !== null ? forceVal : !photoMode;
+  hud.classList.toggle('hidden', photoMode);
+  btnExitPhoto.classList.toggle('hidden', !photoMode);
+}
+
+const TOUR_WAYPOINTS = [
+  { pos: [-18, 42, 130], look: [-21, 14, 48] },     // Barrow St Skybridge
+  { pos: [65, 58, 12], look: [-10, 22, -45] },      // Google HQ & Gordon House
+  { pos: [-138, 38, -22], look: [-110, 12, -145] }, // Grand Canal Basin & Boats
+  { pos: [-145, 54, -270], look: [-168, 22, -225] },// Alto Vetro 52m Tower
+  { pos: [-102, 48, -338], look: [-202, 16, -446] },// Grand Canal Square & Theatre
+  { pos: [-165, 52, -525], look: [-192, 24, -478] },// Marker Hotel Sky Terrace
+];
+
+function updateTour(dt) {
+  tourTime += dt * 0.14;
+  const n = TOUR_WAYPOINTS.length;
+  const f = (tourTime % n);
+  const i0 = Math.floor(f);
+  const i1 = (i0 + 1) % n;
+  const t = f - i0;
+  const sm = t * t * (3 - 2 * t);
+  const p0 = TOUR_WAYPOINTS[i0], p1 = TOUR_WAYPOINTS[i1];
+  const cp = new THREE.Vector3(
+    THREE.MathUtils.lerp(p0.pos[0], p1.pos[0], sm),
+    THREE.MathUtils.lerp(p0.pos[1], p1.pos[1], sm),
+    THREE.MathUtils.lerp(p0.pos[2], p1.pos[2], sm)
+  );
+  const lp = new THREE.Vector3(
+    THREE.MathUtils.lerp(p0.look[0], p1.look[0], sm),
+    THREE.MathUtils.lerp(p0.look[1], p1.look[1], sm),
+    THREE.MathUtils.lerp(p0.look[2], p1.look[2], sm)
+  );
+  camera.position.lerp(cp, Math.min(1, dt * 3.0));
+  camera.lookAt(lp);
+  skyDome.position.copy(camera.position);
+  updateShadowFollow(lp.x, lp.z);
+  localCityLight.position.set(lp.x, 14, lp.z);
+  if (santaGame) santaGame.updateSnow(dt, camera.position);
+  if (crowd) crowd.update(dt, lp, false, playMode === 'santa');
+}
+
+function updateCompass() {
+  if (playMode !== 'santa' || !santaGame) return;
+  let best = null, bestD = Infinity;
+  for (const t of santaGame.targets) {
+    if (t.delivered) continue;
+    const d = Math.hypot(t.pos[0] - santaPos.x, t.pos[2] - santaPos.z);
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  if (!best) {
+    compassArrow.textContent = '★';
+    compassArrow.style.transform = 'rotate(0deg)';
+    compassText.textContent = 'ALL DELIVERED! 🎉';
+    return;
+  }
+  const worldBearing = Math.atan2(-(best.pos[0] - santaPos.x), -(best.pos[2] - santaPos.z));
+  const relDeg = ((camYaw - worldBearing) * 180) / Math.PI;
+  compassArrow.textContent = '▲';
+  compassArrow.style.transform = `rotate(${relDeg.toFixed(1)}deg)`;
+  const shortName = best.label.length > 22 ? best.label.slice(0, 21) + '…' : best.label;
+  compassText.textContent = `${shortName} • ${Math.round(bestD)}m`;
+}
+
 btnPlaySanta.addEventListener('click', () => startGame('santa'));
 btnPlayTrex.addEventListener('click', () => startGame('trex'));
 btnAction.addEventListener('click', doPrimaryAction);
 btnSwitchMode.addEventListener('click', () => setPlayMode(playMode === 'santa' ? 'trex' : 'santa'));
 btnSkin.addEventListener('click', () => { const sk = trex.toggleSkin(); btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME'; });
+btnTour.addEventListener('click', () => toggleTour());
+btnPhoto.addEventListener('click', () => togglePhotoMode(true));
+btnExitPhoto.addEventListener('click', () => togglePhotoMode(false));
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
 btnPlaces.addEventListener('click', () => placesDrawer.classList.toggle('hidden'));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));
@@ -656,7 +791,8 @@ async function init() {
           if (!m) continue;
           const mn = (m.name || '').toLowerCase();
           if (mn.includes('water') && !mn.includes('waterways')) {
-            m.metalness = 0.28; m.roughness = 0.08;
+            m.metalness = 0.35; m.roughness = 0.06;
+            m.envMapIntensity = 1.65;
             m.normalMap = waterNormalTex;
             m.normalScale = new THREE.Vector2(0.18, 0.18);
             waterMaterials.push(m);
@@ -799,7 +935,9 @@ function updateSanta(dt) {
   camera.lookAt(lookTarget);
 
   skyDome.position.copy(camera.position);
+  localCityLight.position.set(santaPos.x - Math.sin(camYaw) * 14, 11.0, santaPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(santaPos.x, santaPos.z);
+  updateCompass();
   drawMinimap();
 
   let nearest = null, bestD = Infinity;
@@ -875,6 +1013,7 @@ function updateTrex(dt) {
 
   if (santaGame) santaGame.updateSnow(dt, rexPos);
   skyDome.position.copy(camera.position);
+  localCityLight.position.set(rexPos.x - Math.sin(camYaw) * 14, 11.0, rexPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(rexPos.x, rexPos.z);
   updateShockwaves(dt);
   drawMinimap();
@@ -909,7 +1048,11 @@ function animate() {
     skyDome.position.copy(camera.position);
     updateShadowFollow(santaPos.x, santaPos.z);
   } else if (state === 'playing' && walkData) {
-    if (playMode === 'santa') updateSanta(dt);
+    if (tourActive && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || joyActive)) {
+      toggleTour(false);
+    }
+    if (tourActive) updateTour(dt);
+    else if (playMode === 'santa') updateSanta(dt);
     else updateTrex(dt);
   }
   renderer.render(scene, camera);

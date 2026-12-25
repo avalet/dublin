@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export class SantaSleigh {
-  constructor() {
+  constructor(scene = null) {
     this.root = new THREE.Group();
     this.root.name = 'SantaSleigh';
     this.model = new THREE.Group();
@@ -11,7 +11,46 @@ export class SantaSleigh {
     this.reindeer = [];
     this.waveTimer = 0;
     this.gallopPhase = 0;
+    this.scene = scene;
+    this.trailCount = 90;
+    this.trailHead = 0;
+    this.trailTimer = 0;
+    this.trailAges = new Float32Array(this.trailCount);
     this._build();
+    if (this.scene) this._buildTrail();
+  }
+
+  _buildTrail() {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0.0, 'rgba(255, 245, 190, 1.0)');
+    g.addColorStop(0.35, 'rgba(250, 204, 21, 0.72)');
+    g.addColorStop(1.0, 'rgba(250, 204, 21, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+
+    this.trailPos = new Float32Array(this.trailCount * 3);
+    this.trailCol = new Float32Array(this.trailCount * 3);
+    for (let i = 0; i < this.trailCount; i++) {
+      this.trailPos[i * 3 + 1] = -999;
+      this.trailAges[i] = 99;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.trailCol, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 2.8,
+      map: new THREE.CanvasTexture(c),
+      vertexColors: true,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.trailPoints = new THREE.Points(geo, mat);
+    this.trailPoints.frustumCulled = false;
+    this.scene.add(this.trailPoints);
   }
 
   _box(w, h, d, mat, x = 0, y = 0, z = 0) {
@@ -226,6 +265,37 @@ export class SantaSleigh {
     } else {
       this.santaArm.rotation.z = Math.sin(this.gallopPhase * 0.4) * 0.12;
       this.santaArm.rotation.x = 0.25;
+    }
+
+    // Magical golden stardust sleigh trail behind left & right runners
+    if (this.trailPoints) {
+      this.trailPoints.visible = this.root.visible;
+      if (this.root.visible) {
+        this.root.updateMatrixWorld(true);
+        this.trailTimer += dt;
+        if (this.trailTimer >= 0.025) {
+          this.trailTimer = 0;
+          for (const sx of [-1.42, 1.42]) {
+            const wp = new THREE.Vector3(sx, 0.22, 3.2).applyMatrix4(this.model.matrixWorld);
+            const idx = this.trailHead;
+            this.trailPos[idx * 3] = wp.x + (Math.random() - 0.5) * 0.35;
+            this.trailPos[idx * 3 + 1] = wp.y + (Math.random() - 0.5) * 0.25;
+            this.trailPos[idx * 3 + 2] = wp.z + (Math.random() - 0.5) * 0.35;
+            this.trailAges[idx] = 0;
+            this.trailHead = (this.trailHead + 1) % this.trailCount;
+          }
+        }
+        for (let i = 0; i < this.trailCount; i++) {
+          this.trailAges[i] += dt;
+          const f = Math.max(0, 1.0 - this.trailAges[i] / 1.4);
+          if (f > 0) this.trailPos[i * 3 + 1] -= dt * 0.85;
+          this.trailCol[i * 3] = 1.0 * f;
+          this.trailCol[i * 3 + 1] = (0.78 + 0.2 * f) * f;
+          this.trailCol[i * 3 + 2] = 0.22 * f;
+        }
+        this.trailPoints.geometry.attributes.position.needsUpdate = true;
+        this.trailPoints.geometry.attributes.color.needsUpdate = true;
+      }
     }
   }
 }

@@ -44,7 +44,7 @@
       <button id="btn-play-santa" class="btn-primary pulse">🎅 FLY SANTA'S SLEIGH</button>
       <button id="btn-play-trex" class="btn-secondary">🦖 STOMP AS GOOGLE T-REX</button>
     </div>
-    <div class="title-hint">Now 2× bigger: Google HQ + Grand Canal Square • Bord Gáis Theatre prow, Marker Hotel, Red Carpet, parked cars, Christmas trees, 75 Dubliners, 3 Buses &amp; DART</div>
+    <div class="title-hint">Google HQ + Grand Canal Square • Alto Vetro, Bolands Mills, Bord Gáis Theatre, Marker Sky Terrace, 1 GCS, festive lights, 75 Dubliners, 3 Buses, DART &amp; seagulls</div>
   </div>
 
   <!-- Game HUD -->
@@ -56,6 +56,10 @@
         <span id="zone-label">BARROW STREET &amp; 3-WAY SKYBRIDGE</span>
       </div>
       <div id="status-chip" class="mode-chip">🎅 SANTA SLEIGH &bull; READY</div>
+      <div id="target-compass" class="compass-pill hidden" title="Nearest Undelivered Chimney">
+        <span id="compass-arrow" class="compass-arrow">▲</span>
+        <span id="compass-text">NEXT CHIMNEY</span>
+      </div>
     </div>
 
     <!-- Top Right: Score & Quick Actions -->
@@ -65,6 +69,8 @@
         <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar [Space / R]">🎁 DROP</button>
         <button id="btn-switch-mode" class="hud-btn" title="Switch Santa Sleigh / Giant T-Rex [V]">🦖 T-REX</button>
         <button id="btn-skin" class="hud-btn hidden" title="Toggle Google / Chrome Dino [G]">🎨 GOOGLE</button>
+        <button id="btn-tour" class="hud-btn" title="Cinematic Autopilot Tour [O]">🎬 TOUR</button>
+        <button id="btn-photo" class="hud-btn" title="HUD-Free Photo Mode [H]">📸</button>
         <button id="btn-time" class="hud-btn" title="Cycle Time of Day [T]">🌙 NIGHT</button>
         <button id="btn-places" class="hud-btn" title="Fast Travel / Landmarks [F]">📍 PLACES</button>
         <button id="btn-mute" class="hud-btn" title="Toggle Audio [N]">🔊</button>
@@ -86,7 +92,7 @@
 
     <!-- Desktop Controls Hint -->
     <div id="desktop-hints" class="desktop-hints">
-      WASD Fly/Steer &bull; Q/Space Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R / Click Drop Present &bull; Drag Orbit &bull; V Switch T-Rex &bull; T Time
+      WASD Fly/Steer &bull; Space/Q Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R Drop &bull; V T-Rex &bull; O Tour &bull; H Photo &bull; T Time
     </div>
 
     <!-- Mobile Touch Controls -->
@@ -131,6 +137,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Floating exit pill for HUD-free Photo Mode [H] -->
+  <button id="btn-exit-photo" class="exit-photo-pill hidden" title="Restore HUD [H]">✕ EXIT PHOTO</button>
 
   <script type="module" src="./js/main.js"></script>
 </body>

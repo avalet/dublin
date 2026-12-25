@@ -77,6 +77,25 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #091220; c
   background: rgba(11, 19, 30, 0.78); border: 1px solid rgba(255, 255, 255, 0.14);
   font-size: 10px; letter-spacing: 0.1em; color: #34d399; font-weight: 800;
 }
+.compass-pill {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 11px; border-radius: 999px;
+  background: rgba(11, 19, 30, 0.82); border: 1px solid rgba(250, 204, 21, 0.42);
+  font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #fef08a;
+  backdrop-filter: blur(8px);
+}
+.compass-arrow {
+  display: inline-block; font-size: 12px; color: #facc15;
+  transform-origin: center center; transition: transform 0.08s linear;
+}
+.exit-photo-pill {
+  position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+  z-index: 55; padding: 7px 13px; border-radius: 999px;
+  background: rgba(10, 16, 26, 0.62); border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; backdrop-filter: blur(8px);
+}
+.exit-photo-pill:hover { background: rgba(200, 30, 30, 0.85); }
+.hud-btn.active { background: rgba(250, 204, 21, 0.28); border-color: rgba(250, 204, 21, 0.8); color: #fef08a; }
 
 .hud-top-right { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; }
 .hud-pill {
