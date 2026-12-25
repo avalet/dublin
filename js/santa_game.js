@@ -15,6 +15,7 @@ export class SantaDeliveryGame {
     this.beacons = [];
     this.fallingPresents = [];
     this.confetti = [];
+    this.smokePuffs = [];
     this.score = 0;
     this.combo = 0;
     this.comboTimer = 0;
@@ -25,6 +26,33 @@ export class SantaDeliveryGame {
     this._buildSnow();
     this._buildReticle();
     this._buildBeacons();
+    this._buildChimneySmoke();
+  }
+
+  _buildChimneySmoke() {
+    const houses = this.targets.filter((t) => !t.is_landmark);
+    if (houses.length === 0) return;
+    const puffGeo = new THREE.SphereGeometry(0.95, 7, 5);
+    const total = Math.min(45, houses.length * 3);
+    for (let i = 0; i < total; i++) {
+      const target = houses[i % houses.length];
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xe6ecf5,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(puffGeo, mat);
+      const age = (i / total) * 4.5;
+      const life = 4.2 + (i % 3) * 0.6;
+      mesh.position.set(target.pos[0], target.pos[1] + age * 2.8, target.pos[2]);
+      this.group.add(mesh);
+      this.smokePuffs.push({
+        mesh, mat, target, age, life,
+        vy: 2.6 + Math.random() * 1.2,
+        vx: 0.7 + Math.random() * 0.35,
+      });
+    }
   }
 
   _buildSnow() {
@@ -318,6 +346,28 @@ export class SantaDeliveryGame {
         c.mesh.material.dispose();
         this.confetti.splice(i, 1);
       }
+    }
+
+    // Cozy rising chimney smoke puffs from undelivered Dublin terraced houses
+    for (const s of this.smokePuffs) {
+      if (s.target.delivered) {
+        s.mesh.visible = false;
+        continue;
+      }
+      s.mesh.visible = true;
+      s.age += dt;
+      if (s.age >= s.life) {
+        s.age = 0;
+        s.mesh.position.set(s.target.pos[0], s.target.pos[1] + 0.6, s.target.pos[2]);
+      } else {
+        s.mesh.position.x += s.vx * dt;
+        s.mesh.position.y += s.vy * dt;
+        s.mesh.position.z += Math.sin(s.age * 1.6) * 0.45 * dt;
+      }
+      const f = s.age / s.life;
+      const sc = 0.75 + f * 2.15;
+      s.mesh.scale.set(sc, sc * 0.85, sc);
+      s.mat.opacity = 0.38 * (1.0 - f);
     }
   }
 }

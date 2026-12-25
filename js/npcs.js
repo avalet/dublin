@@ -242,6 +242,7 @@ export class DublinCrowdManager {
     this.groundY = walkData.ground_y || 4.68;
     this.npcs = [];
     this.buses = [];
+    this.seagulls = [];
     this.dart = null;
     this.dartT = 0.25;
     this.dartDir = 1;
@@ -253,6 +254,48 @@ export class DublinCrowdManager {
     this._initNPCs();
     this._initBuses();
     this._initDart();
+    this._initSeagulls();
+  }
+
+  _initSeagulls() {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.7 });
+    const tipMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 });
+    const bodyGeo = new THREE.ConeGeometry(0.18, 0.92, 6);
+    bodyGeo.rotateX(Math.PI / 2);
+    const wingGeo = new THREE.BoxGeometry(1.15, 0.05, 0.28);
+    const centers = [
+      { x: -115, z: -80, rx: 48, rz: 62 },   // Grand Canal Dock Basin
+      { x: -165, z: -390, rx: 52, rz: 44 },  // Grand Canal Square
+    ];
+    for (let i = 0; i < 12; i++) {
+      const c = centers[i < 7 ? 0 : 1];
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      const lPivot = new THREE.Group();
+      const rPivot = new THREE.Group();
+      const lw = new THREE.Mesh(wingGeo, bodyMat);
+      lw.position.x = -0.56;
+      const lTip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 0.22), tipMat);
+      lTip.position.x = -1.16;
+      lPivot.add(lw, lTip);
+      const rw = new THREE.Mesh(wingGeo, bodyMat);
+      rw.position.x = 0.56;
+      const rTip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 0.22), tipMat);
+      rTip.position.x = 1.16;
+      rPivot.add(rw, rTip);
+      g.add(body, lPivot, rPivot);
+      this.scene.add(g);
+      this.seagulls.push({
+        group: g, lPivot, rPivot,
+        cx: c.x, cz: c.z,
+        rx: c.rx * (0.72 + Math.random() * 0.45),
+        rz: c.rz * (0.72 + Math.random() * 0.45),
+        baseY: 26 + Math.random() * 26,
+        angle: Math.random() * Math.PI * 2,
+        speed: (0.20 + Math.random() * 0.14) * (i % 2 === 0 ? 1 : -1),
+        flapPhase: Math.random() * Math.PI * 2,
+      });
+    }
   }
 
   _initNPCs() {
@@ -548,6 +591,22 @@ export class DublinCrowdManager {
       const s = samplePolyline(this.dartPts, this.dartT);
       this.dart.position.set(s.x, this.dartY, s.z);
       this.dart.rotation.y = Math.atan2(-s.tx, -s.tz);
+    }
+
+    // 4. Gliding Dublin Seagulls soaring over Grand Canal Dock & Square
+    for (const sg of this.seagulls) {
+      sg.angle += sg.speed * dt;
+      sg.flapPhase += dt * 4.8;
+      const nx = sg.cx + Math.cos(sg.angle) * sg.rx;
+      const nz = sg.cz + Math.sin(sg.angle) * sg.rz;
+      const ny = sg.baseY + Math.sin(sg.angle * 2.0) * 2.8;
+      const vx = -Math.sin(sg.angle) * sg.rx * sg.speed;
+      const vz = Math.cos(sg.angle) * sg.rz * sg.speed;
+      sg.group.position.set(nx, ny, nz);
+      sg.group.rotation.y = Math.atan2(vx, vz);
+      const flap = Math.sin(sg.flapPhase) * 0.48;
+      sg.lPivot.rotation.z = flap;
+      sg.rPivot.rotation.z = -flap;
     }
 
     return reactedCount;

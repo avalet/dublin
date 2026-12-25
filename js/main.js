@@ -57,28 +57,28 @@ const TIME_PRESETS = [
     sky: 0x0d1b33, fog: 0x132440, fogDensity: 0.00145,
     sunColor: 0x99bef0, sunIntensity: 1.05, sunPos: [-120, 175, 110],
     hemiSky: 0x4b6e9e, hemiGround: 0x282423, hemiIntensity: 0.92,
-    exposure: 1.24, emissiveBoost: 4.2, waterColor: 0x071321,
+    exposure: 1.24, emissiveBoost: 4.2, stalkBoost: 2.6, windowGlow: 2.3, nightSkyOpacity: 1.0, waterColor: 0x071321,
   },
   {
     id: 'morning', label: '☀ MORNING',
     sky: 0x7ab2e8, fog: 0xaacae8, fogDensity: 0.00135,
     sunColor: 0xfff3de, sunIntensity: 2.9, sunPos: [190, 175, -130],
     hemiSky: 0xa2d0ff, hemiGround: 0x5c574d, hemiIntensity: 1.08,
-    exposure: 1.08, emissiveBoost: 0.8, waterColor: 0x0c3040,
+    exposure: 1.08, emissiveBoost: 0.8, stalkBoost: 1.6, windowGlow: 0.05, nightSkyOpacity: 0.0, waterColor: 0x0c3040,
   },
   {
     id: 'golden', label: '🌇 GOLDEN',
     sky: 0xe39b66, fog: 0xdca178, fogDensity: 0.00165,
     sunColor: 0xffb36c, sunIntensity: 3.15, sunPos: [-240, 82, 130],
     hemiSky: 0xffc69c, hemiGround: 0x45352d, hemiIntensity: 0.90,
-    exposure: 1.05, emissiveBoost: 1.6, waterColor: 0x162e36,
+    exposure: 1.05, emissiveBoost: 1.6, stalkBoost: 2.0, windowGlow: 0.85, nightSkyOpacity: 0.25, waterColor: 0x162e36,
   },
   {
     id: 'overcast', label: '☁ OVERCAST',
     sky: 0xb0bcc6, fog: 0xb7c2cb, fogDensity: 0.0020,
     sunColor: 0xe6edf5, sunIntensity: 1.2, sunPos: [110, 210, 90],
     hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
-    exposure: 1.02, emissiveBoost: 1.2, waterColor: 0x1e2f36,
+    exposure: 1.02, emissiveBoost: 1.2, stalkBoost: 1.8, windowGlow: 0.22, nightSkyOpacity: 0.0, waterColor: 0x1e2f36,
   },
 ];
 
@@ -124,6 +124,92 @@ const skyMat = new THREE.ShaderMaterial({
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 24, 16), skyMat);
 scene.add(skyDome);
 
+// Night sky starfield + luminous crescent/full moon halo attached to skyDome
+const skyNightGroup = new THREE.Group();
+const starCount = 650;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const u = Math.random();
+  const v = Math.random();
+  const theta = u * Math.PI * 2;
+  const phi = Math.acos(0.12 + v * 0.88); // Upper hemisphere
+  const r = 1080;
+  starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+  starPos[i * 3 + 1] = r * Math.cos(phi);
+  starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({
+  color: 0xeaf2ff, size: 3.8, sizeAttenuation: true, transparent: true, opacity: 0.92, depthWrite: false,
+});
+skyNightGroup.add(new THREE.Points(starGeo, starMat));
+
+// Glowing moon disc + subtle soft additive halo
+const moonMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.96, depthWrite: false, fog: false });
+const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(28, 28), moonMat);
+moonDisc.position.set(-420, 560, 480);
+moonDisc.lookAt(0, 0, 0);
+skyNightGroup.add(moonDisc);
+
+const haloCanvas = document.createElement('canvas');
+haloCanvas.width = 128; haloCanvas.height = 128;
+const hctx = haloCanvas.getContext('2d');
+const hgrad = hctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+hgrad.addColorStop(0.0, 'rgba(255, 240, 195, 0.55)');
+hgrad.addColorStop(0.35, 'rgba(180, 210, 255, 0.18)');
+hgrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+hctx.fillStyle = hgrad;
+hctx.fillRect(0, 0, 128, 128);
+const moonHaloMat = new THREE.SpriteMaterial({
+  map: new THREE.CanvasTexture(haloCanvas),
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.9,
+});
+const moonHalo = new THREE.Sprite(moonHaloMat);
+moonHalo.scale.set(220, 220, 1);
+moonHalo.position.copy(moonDisc.position);
+skyNightGroup.add(moonHalo);
+skyDome.add(skyNightGroup);
+
+// Procedural tileable 128x128 normal map for gentle Grand Canal Dock water shimmer
+function createWaterNormalTexture() {
+  const sz = 128;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(sz, sz);
+  const d = img.data;
+  const hFn = (x, y) => {
+    const u = (x / sz) * Math.PI * 2;
+    const v = (y / sz) * Math.PI * 2;
+    return (
+      Math.sin(u * 2 + v * 1) * 0.45 +
+      Math.sin(u * 3 - v * 4) * 0.28 +
+      Math.cos(u * 5 + v * 2) * 0.18 +
+      Math.sin(u * 1 - v * 6) * 0.15
+    );
+  };
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const dx = (hFn((x + 1) % sz, y) - hFn((x - 1 + sz) % sz, y)) * 1.4;
+      const dy = (hFn(x, (y + 1) % sz) - hFn(x, (y - 1 + sz) % sz)) * 1.4;
+      const inv = 1 / Math.hypot(dx, dy, 1.0);
+      const idx = (y * sz + x) * 4;
+      d[idx] = Math.round(((-dx * inv) * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round(((-dy * inv) * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(28, 28);
+  return tex;
+}
+const waterNormalTex = createWaterNormalTexture();
+
 // ---------------------------------------------------------------------------
 // Actors & State (DEFAULT = SANTA!)
 // ---------------------------------------------------------------------------
@@ -138,6 +224,8 @@ let santaGame = null;
 let crowd = null;
 let walkData = null;
 let loadedEmissives = [];
+let facadeEmissives = [];
+let stalkEmissives = [];
 let waterMaterials = [];
 let shockwaves = [];
 
@@ -242,7 +330,13 @@ function applyTimePreset(idx) {
   skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.id === 'night' ? 0.45 : 0.72);
   skyMat.uniforms.bottomColor.value.setHex(p.fog).multiplyScalar(0.5);
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
+  for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
+  for (const m of stalkEmissives) m.emissiveIntensity = p.stalkBoost;
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
+  skyNightGroup.visible = p.nightSkyOpacity > 0.01;
+  moonMat.opacity = p.nightSkyOpacity;
+  moonHaloMat.opacity = p.nightSkyOpacity * 0.9;
+  starMat.opacity = p.nightSkyOpacity * 0.92;
   if (santaGame) santaGame.setSnowVisible(playMode === 'santa' || p.id === 'night');
 }
 
@@ -446,7 +540,7 @@ window.addEventListener('mousemove', (e) => {
   camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.05, 1.22);
   lastPX = e.clientX; lastPY = e.clientY;
 });
-canvas.addEventListener('wheel', (e) => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 18.0, 125.0); }, { passive: true });
+canvas.addEventListener('wheel', (e) => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 8.5, 125.0); }, { passive: true });
 
 // Touch look
 canvas.addEventListener('touchstart', (e) => {
@@ -562,15 +656,26 @@ async function init() {
           if (!m) continue;
           const mn = (m.name || '').toLowerCase();
           if (mn.includes('water') && !mn.includes('waterways')) {
-            m.metalness = 0.28; m.roughness = 0.08; waterMaterials.push(m);
+            m.metalness = 0.28; m.roughness = 0.08;
+            m.normalMap = waterNormalTex;
+            m.normalScale = new THREE.Vector2(0.18, 0.18);
+            waterMaterials.push(m);
+          } else if (mn.includes('mat_facade_') && m.emissiveMap) {
+            m.emissive.setHex(0xffffff);
+            m.emissiveIntensity = TIME_PRESETS[0].windowGlow;
+            facadeEmissives.push(m);
+          } else if (mn.includes('red_light_stalk')) {
+            m.emissiveIntensity = TIME_PRESETS[0].stalkBoost;
+            stalkEmissives.push(m);
           } else if (
             mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') ||
             mn.includes('warm_window_glow') || mn.includes('festive_bulb') ||
-            mn.includes('red_light_stalk') || mn.includes('xmas_')
+            mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
+            mn.includes('xmas_')
           ) {
             m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost; loadedEmissives.push(m);
           } else if (mn.includes('red_carpet')) {
-            m.emissiveIntensity = 0.7;
+            m.emissiveIntensity = 0.65;
           } else if (mn.includes('skybridge_tealglass')) {
             m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
           }
@@ -786,6 +891,13 @@ function updateTrex(dt) {
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
+  const elapsed = clock.elapsedTime;
+  waterNormalTex.offset.x = (waterNormalTex.offset.x + dt * 0.032) % 1;
+  waterNormalTex.offset.y = (waterNormalTex.offset.y + dt * 0.018) % 1;
+  if (skyNightGroup.visible) {
+    const baseOp = TIME_PRESETS[timeIdx].nightSkyOpacity * 0.92;
+    starMat.opacity = baseOp * (0.86 + Math.sin(elapsed * 1.9) * 0.14);
+  }
   if (state === 'title' && walkData) {
     titleAngle += dt * 0.20;
     santa.update(dt, 24, 0.12, 0);
