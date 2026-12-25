@@ -312,6 +312,7 @@ let visited = new Set();
 let minimapMode = 'sat';
 let minimapImgSat = null, minimapImgOsm = null;
 let toastTimer = null;
+let prioritizeTileForPos = () => {};
 
 // Input
 const keys = {};
@@ -478,8 +479,10 @@ function markVisited(lm) {
 }
 
 function teleportTo(lm) {
+  prioritizeTileForPos(lm.pos[0], lm.pos[2]);
   if (playMode === 'santa') {
-    santaPos.set(lm.pos[0], 46.0, lm.pos[2] + 22.0);
+    const targetAlt = lm.id === 'spire_gpo' ? 56.0 : 46.0;
+    santaPos.set(lm.pos[0], targetAlt, lm.pos[2] + 22.0);
     santaYaw = lm.yaw; camYaw = lm.yaw;
     audio.playJingleBell();
   } else {
@@ -538,6 +541,10 @@ function drawMinimap() {
     if (crowd.luas) {
       const [lx, ly] = toPx(crowd.luas.position.x, crowd.luas.position.z);
       ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, Math.PI * 2); ctx.fill();
+    }
+    if (crowd.luas2) {
+      const [l2x, l2y] = toPx(crowd.luas2.position.x, crowd.luas2.position.z);
+      ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(l2x, l2y, 3.8, 0, Math.PI * 2); ctx.fill();
     }
     if (crowd.liffeyBoat) {
       const [bx, by] = toPx(crowd.liffeyBoat.position.x, crowd.liffeyBoat.position.z);
@@ -669,6 +676,9 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
+  { pos: [-1736, 15, -682], look: [-1792, 11, -682] }, // Ha'penny Bridge Pure-White Arch & Reflections!
+  { pos: [-1564, 22, -978], look: [-1606, 26, -1034] }, // GPO 6-Column Ionic Portico, Irish Tricolour & 120m Spire!
+  { pos: [-1882, 10, -589], look: [-1856, 10, -590] },  // The Temple Bar Pub Backlit Crimson Corner & Cobblestones!
   { pos: [-1128, 22, -792], look: [-1129, 24, -928] }, // The Custom House Neoclassical Palace & Copper Dome!
   { pos: [-1336, 28, -818], look: [-1232, 26, -886] }, // Liberty Hall Zigzag Crown, Butt Bridge & Loopline DART!
   { pos: [-846, 20, -762], look: [-776, 14, -882] },   // Seán O'Casey Swing Bridge & CHQ 4-Gable Glass Front!
@@ -700,6 +710,7 @@ function updateTour(dt) {
   );
   camera.position.lerp(cp, Math.min(1, dt * 3.0));
   camera.lookAt(lp);
+  prioritizeTileForPos(lp.x, lp.z);
   skyDome.position.copy(camera.position);
   updateShadowFollow(lp.x, lp.z);
   localCityLight.position.set(lp.x, 14, lp.z);
@@ -804,7 +815,8 @@ async function init() {
           } else if (
             mn.includes('red_light_stalk') || mn.includes('stalk_amber') ||
             mn.includes('bolands_sign_gold') || mn.includes('bolands_mural') ||
-            mn.includes('chq_sign') || mn.includes('theatre_crimson')
+            mn.includes('chq_sign') || mn.includes('theatre_crimson') ||
+            mn.includes('templebar_sign')
           ) {
             m.emissiveIntensity = p.stalkBoost;
             stalkEmissives.push(m);
@@ -817,6 +829,7 @@ async function init() {
             mn.includes('boardwalk_led') || mn.includes('theatre_green_led') ||
             mn.includes('theatre_white_rim') || mn.includes('bolands_cafe_indigo') ||
             mn.includes('ccd_cyan_glow') || mn.includes('ccd_magenta_glow') ||
+            mn.includes('spire_tip') ||
             mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
             mn.includes('xmas_')
           ) {
@@ -871,29 +884,68 @@ async function init() {
     loadStatus.textContent = 'Ho Ho Ho — Ready!';
     setTimeout(() => { loadingScreen.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title'; }, 220);
 
-    // Phase 2: Stream outer River Liffey, Samuel Beckett Bridge & Custom House districts in background!
-    if (bgTiles.length > 0) {
+    // Phase 2: Fast-travel-aware Progressive Streaming of outer Dublin districts!
+    const pendingBg = [...bgTiles];
+    const inFlightIds = new Set();
+    let streamBusy = false;
+
+    async function loadOneTile(bt) {
+      if (loadedTileIds.has(bt.id) || inFlightIds.has(bt.id)) return;
+      inFlightIds.add(bt.id);
       if (streamChip) {
         streamChip.classList.remove('hidden');
-        streamChip.textContent = `📡 STREAMING LIFFEY & CUSTOM HOUSE (${loadedTileIds.size}/${tiles.length})`;
+        streamChip.textContent = `📡 STREAMING ${bt.name.split(',')[0].toUpperCase()} (${loadedTileIds.size}/${tiles.length})`;
       }
-      (async () => {
-        for (const bt of bgTiles) {
-          try {
-            const gltf = await new Promise((res, rej) => loader.load(bt.url, res, undefined, rej));
-            mountCityGltf(gltf, bt.id);
-            if (streamChip) {
-              streamChip.textContent = `📡 STREAMING DUBLIN (${loadedTileIds.size}/${tiles.length} DISTRICTS)`;
-            }
-          } catch (bgErr) {
-            console.warn('Background tile stream warning:', bt.id, bgErr);
-          }
+      try {
+        const gltf = await new Promise((res, rej) => loader.load(bt.url, res, undefined, rej));
+        mountCityGltf(gltf, bt.id);
+        if (streamChip) {
+          streamChip.textContent = `📡 STREAMING DUBLIN (${loadedTileIds.size}/${tiles.length} DISTRICTS)`;
         }
+      } catch (bgErr) {
+        console.warn('Background tile stream warning:', bt.id, bgErr);
+      } finally {
+        inFlightIds.delete(bt.id);
+      }
+    }
+
+    function checkAllTilesReady() {
+      if (loadedTileIds.size >= tiles.length) {
         if (streamChip) streamChip.classList.add('hidden');
         if (state === 'playing') {
-          showToast('ALL 4 DUBLIN DISTRICTS READY!', 'Fly west to Samuel Beckett Bridge, CHQ, Custom House & Liberty Hall!');
+          showToast('ALL 5 DUBLIN DISTRICTS READY!', 'Explore from Google HQ to Custom House, O\'Connell St, Ha\'penny Bridge & Temple Bar!');
         }
-      })();
+      }
+    }
+
+    async function drainBgQueue() {
+      if (streamBusy) return;
+      streamBusy = true;
+      while (pendingBg.length > 0) {
+        const nextTile = pendingBg.shift();
+        if (!loadedTileIds.has(nextTile.id) && !inFlightIds.has(nextTile.id)) await loadOneTile(nextTile);
+      }
+      streamBusy = false;
+      checkAllTilesReady();
+    }
+
+    prioritizeTileForPos = (x, z) => {
+      const idx = pendingBg.findIndex((t) => {
+        const b = t.bounds;
+        return b && x >= b.x_min - 40 && x <= b.x_max + 40 && z >= b.z_min - 40 && z <= b.z_max + 40;
+      });
+      if (idx === -1) return;
+      const [urgent] = pendingBg.splice(idx, 1);
+      if (loadedTileIds.has(urgent.id) || inFlightIds.has(urgent.id)) return;
+      if (state === 'playing') {
+        showToast('STREAMING DISTRICT…', `Prioritizing ${urgent.name}`);
+      }
+      // Kick off immediate concurrent load for fast-travel target so teleport feels snappy!
+      loadOneTile(urgent).then(checkAllTilesReady);
+    };
+
+    if (pendingBg.length > 0) {
+      drainBgQueue();
     }
   } catch (err) {
     console.error(err);
@@ -944,7 +996,7 @@ function updateSanta(dt) {
   const b = walkData.bounds;
   santaPos.x = THREE.MathUtils.clamp(santaPos.x + santaVel.x * dt, b.x_min - 50, b.x_max + 50);
   santaPos.z = THREE.MathUtils.clamp(santaPos.z + santaVel.z * dt, b.z_min - 50, b.z_max + 50);
-  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, 18.0, 145.0);
+  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, 18.0, 168.0);
 
   const hSpd = Math.hypot(santaVel.x, santaVel.z);
   let bank = 0;
@@ -1004,7 +1056,7 @@ function updateSanta(dt) {
     const d = Math.hypot(santaPos.x - lm.pos[0], santaPos.z - lm.pos[2]);
     if (d < bestD) { bestD = d; nearest = lm; }
   }
-  zoneLabel.textContent = (nearest && bestD < 95) ? nearest.title.toUpperCase() : 'GRAND CANAL DOCK • DUBLIN 4';
+  zoneLabel.textContent = (nearest && bestD < 95) ? nearest.title.toUpperCase() : 'DUBLIN CITY • DOCKLANDS TO TEMPLE BAR';
 }
 
 function updateTrex(dt) {
@@ -1083,7 +1135,7 @@ function updateTrex(dt) {
     if (d < bestD) { bestD = d; nearest = lm; }
     if (d <= lm.radius) markVisited(lm);
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'GRAND CANAL DOCK • DUBLIN 4';
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY • DOCKLANDS TO TEMPLE BAR';
 }
 
 function animate() {

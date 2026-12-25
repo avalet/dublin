@@ -20,6 +20,8 @@ const DUBLIN_QUIPS = [
   'State of Barrow Street!',
   'Only in Dublin 4!',
   'Get a selfie with it!',
+  'Meet ya at the Spire!',
+  'Pint in Temple Bar!',
 ];
 const SANTA_QUIPS = [
   'Look up, it’s Santa!',
@@ -31,7 +33,8 @@ const SANTA_QUIPS = [
   'Best Christmas Eve ever!',
   'Is that a flying sleigh?!',
   'Wave at Santa!',
-  'Santa loves Dublin 4!',
+  'Santa loves Dublin!',
+  'Santa’s over Ha’penny Bridge!',
 ];
 
 function makeBubbleTexture(text) {
@@ -315,6 +318,10 @@ export class DublinCrowdManager {
     this.luasT = 0.15;
     this.luasDir = 1;
     this.luasPause = 0;
+    this.luas2 = null;
+    this.luas2T = 0.42;
+    this.luas2Dir = 1;
+    this.luas2Pause = 0;
     this.liffeyBoat = null;
     this.boatT = 0.35;
     this.boatDir = 1;
@@ -332,11 +339,19 @@ export class DublinCrowdManager {
 
   _initLuas() {
     const lPts = this.walkData.luas_path;
-    if (!lPts || lPts.length < 2) return;
-    this.luas = createLuasTram();
-    this.luasPts = lPts;
-    this.luasLen = polylineLength(lPts);
-    this.scene.add(this.luas);
+    if (lPts && lPts.length >= 2) {
+      this.luas = createLuasTram();
+      this.luasPts = lPts;
+      this.luasLen = polylineLength(lPts);
+      this.scene.add(this.luas);
+    }
+    const l2Pts = this.walkData.luas_green_path;
+    if (l2Pts && l2Pts.length >= 2) {
+      this.luas2 = createLuasTram();
+      this.luas2Pts = l2Pts;
+      this.luas2Len = polylineLength(l2Pts);
+      this.scene.add(this.luas2);
+    }
   }
 
   _initLiffeyBoat() {
@@ -359,8 +374,9 @@ export class DublinCrowdManager {
       { x: -165, z: -390, rx: 52, rz: 44 },   // Grand Canal Square
       { x: -340, z: -755, rx: 115, rz: 48 },  // River Liffey & Samuel Beckett Bridge
       { x: -1080, z: -855, rx: 145, rz: 55 }, // The Custom House, CHQ & Loopline Bridge!
+      { x: -1720, z: -720, rx: 165, rz: 95 }, // Ha'penny Bridge, O'Connell Bridge, Temple Bar & The Spire!
     ];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 30; i++) {
       const c = centers[Math.floor(i / 6) % centers.length];
       const g = new THREE.Group();
       const body = new THREE.Mesh(bodyGeo, bodyMat);
@@ -399,7 +415,7 @@ export class DublinCrowdManager {
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
     const limbGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
 
-    const count = 120;
+    const count = 150;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -486,8 +502,9 @@ export class DublinCrowdManager {
     const routes = [
       '1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS',
       'G2  LIFFEY QUAYS', 'C3  CUSTOM HOUSE', '14  TARA STREET',
+      '46A  O\'CONNELL ST', '27  COLLEGE GREEN',
     ];
-    for (let i = 0; i < bPaths.length && i < 7; i++) {
+    for (let i = 0; i < bPaths.length && i < 9; i++) {
       const pts = bPaths[i];
       if (pts.length < 2) continue;
       const mesh = createDublinBus(routes[i % routes.length]);
@@ -712,7 +729,7 @@ export class DublinCrowdManager {
       this.dart2.rotation.y = Math.atan2(-s2.tx, -s2.tz);
     }
 
-    // 3b. Silver-and-Purple Luas Red Line Tram gliding along Mayor Street
+    // 3b. Silver-and-Purple Luas Red Line Tram gliding from Spencer Dock to Abbey St & Jervis
     if (this.luas) {
       if (this.luasPause > 0) {
         this.luasPause -= dt;
@@ -724,6 +741,20 @@ export class DublinCrowdManager {
       const ls = samplePolyline(this.luasPts, this.luasT);
       this.luas.position.set(ls.x, this.groundY + 0.10, ls.z);
       this.luas.rotation.y = Math.atan2(-ls.tx * this.luasDir, -ls.tz * this.luasDir);
+    }
+
+    // 3b2. Second Animated Luas Tram (Green Line Cross-City: College Green -> Rosie Hackett Bridge -> O'Connell St!)
+    if (this.luas2) {
+      if (this.luas2Pause > 0) {
+        this.luas2Pause -= dt;
+      } else {
+        this.luas2T += (13.5 / this.luas2Len) * this.luas2Dir * dt;
+        if (this.luas2T >= 0.97) { this.luas2T = 0.97; this.luas2Dir = -1; this.luas2Pause = 2.2; }
+        else if (this.luas2T <= 0.03) { this.luas2T = 0.03; this.luas2Dir = 1; this.luas2Pause = 2.2; }
+      }
+      const ls2 = samplePolyline(this.luas2Pts, this.luas2T);
+      this.luas2.position.set(ls2.x, this.groundY + 0.10, ls2.z);
+      this.luas2.rotation.y = Math.atan2(-ls2.tx * this.luas2Dir, -ls2.tz * this.luas2Dir);
     }
 
     // 3c. Illuminated River Liffey Tour Boat cruising smoothly under Samuel Beckett Bridge
