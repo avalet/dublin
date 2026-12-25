@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0f1720" />
-  <title>Dublin 3D — Giant Google T-Rex</title>
+  <meta name="theme-color" content="#0b1526" />
+  <title>Dublin 3D — Santa's Dublin Delivery &amp; Giant T-Rex</title>
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
   {
@@ -23,9 +23,9 @@
   <!-- Loading Screen -->
   <div id="loading-screen" class="overlay">
     <div class="loading-card">
-      <div class="brand-kicker">GRAND CANAL DOCK &bull; DUBLIN 4 &bull; GOOGLE T-REX EDITION</div>
+      <div class="brand-kicker">CHRISTMAS EVE OVER DUBLIN 4 &bull; GRAND CANAL DOCK</div>
       <h1 class="brand-title">DUBLIN 3D</h1>
-      <p class="brand-subtitle">Stomp Barrow Street, Bolands Mills &amp; Grand Canal Dock as a Giant Google T-Rex</p>
+      <p class="brand-subtitle">Fly Santa's Sleigh &amp; Deliver Presents &mdash; or Stomp as a Giant Google T-Rex</p>
       <div class="progress-track">
         <div id="load-bar" class="progress-fill"></div>
       </div>
@@ -33,47 +33,51 @@
     </div>
   </div>
 
-  <!-- Title Overlay (live orbit around Giant Google T-Rex on Barrow Street!) -->
+  <!-- Title Overlay (live snowy Christmas Eve orbit over Barrow Street!) -->
   <div id="title-screen" class="overlay hidden">
     <div class="title-card">
-      <div class="brand-kicker">PLAYABLE 15.5M GOOGLE T-REX &bull; LIVE DUBLIN NPCs &amp; DART</div>
-      <h1 class="brand-title">DUBLIN 3D</h1>
-      <p class="brand-subtitle">Barrow Street &bull; 3-Way Skybridge &bull; Bolands Mills &bull; Alliance Gasometer</p>
+      <div class="brand-kicker">NOLLAIG SHONA &bull; GRAND CANAL DOCK &bull; DUBLIN</div>
+      <h1 class="brand-title">SANTA IN DUBLIN</h1>
+      <p class="brand-subtitle">Deliver 20 presents across brick chimneys, Gordon House, Bolands Mills &amp; Montevetro</p>
     </div>
-    <button id="btn-play" class="btn-primary pulse">🦖 ROAR &amp; ENTER DUBLIN</button>
-    <div class="title-hint">Upgraded Bolands Mills, textured Dublin roads, moored canal boats, 55 Dubliners, Dublin Buses &amp; DART train</div>
+    <div class="title-btn-group">
+      <button id="btn-play-santa" class="btn-primary pulse">🎅 FLY SANTA'S SLEIGH</button>
+      <button id="btn-play-trex" class="btn-secondary">🦖 STOMP AS GOOGLE T-REX</button>
+    </div>
+    <div class="title-hint">Upgraded Dublin chimneys, 3D balconies, solar roofs, painted stucco terraces, canal boats, cheering Dubliners, Buses &amp; DART train</div>
   </div>
 
-  <!-- Explorer HUD -->
+  <!-- Game HUD -->
   <div id="hud" class="hud hidden">
-    <!-- Top Left: Live Zone & Panic Counter -->
+    <!-- Top Left: Live Zone & Mode/Streak -->
     <div class="hud-top-left">
       <div class="zone-pill">
         <span class="zone-accent"></span>
         <span id="zone-label">BARROW STREET &amp; 3-WAY SKYBRIDGE</span>
       </div>
-      <div id="panic-chip" class="mode-chip">🦖 GOOGLE T-REX &bull; 0 STARTLED</div>
+      <div id="status-chip" class="mode-chip">🎅 SANTA SLEIGH &bull; READY</div>
     </div>
 
-    <!-- Top Right: Discovery & Quick Actions -->
+    <!-- Top Right: Score & Quick Actions -->
     <div class="hud-top-right">
-      <div id="discovery-pill" class="hud-pill amber">VISITED 0 / 7</div>
+      <div id="score-pill" class="hud-pill amber">🎁 0 / 20 &bull; 0 PTS</div>
       <div class="hud-btn-row">
-        <button id="btn-roar" class="hud-btn roar-btn" title="Roar &amp; Scare Dubliners [R]">🦖 ROAR</button>
-        <button id="btn-skin" class="hud-btn" title="Toggle Google T-Rex / Classic Chrome Dino [G]">🎨 GOOGLE</button>
-        <button id="btn-time" class="hud-btn" title="Cycle Time of Day [T]">☀ MORNING</button>
+        <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar [Space / R]">🎁 DROP</button>
+        <button id="btn-switch-mode" class="hud-btn" title="Switch Santa Sleigh / Giant T-Rex [V]">🦖 T-REX</button>
+        <button id="btn-skin" class="hud-btn hidden" title="Toggle Google / Chrome Dino [G]">🎨 GOOGLE</button>
+        <button id="btn-time" class="hud-btn" title="Cycle Time of Day [T]">🌙 NIGHT</button>
         <button id="btn-places" class="hud-btn" title="Fast Travel / Landmarks [F]">📍 PLACES</button>
         <button id="btn-mute" class="hud-btn" title="Toggle Audio [N]">🔊</button>
       </div>
     </div>
 
-    <!-- Top Center Discovery Toast -->
+    <!-- Top Center Toast -->
     <div id="toast-banner" class="toast hidden">
-      <div id="toast-title" class="toast-title">DISCOVERED</div>
+      <div id="toast-title" class="toast-title">DELIVERED!</div>
       <div id="toast-sub" class="toast-sub"></div>
     </div>
 
-    <!-- Bottom Left: Live Georeferenced Minimap -->
+    <!-- Bottom Left: Interactive Georeferenced Minimap -->
     <div id="minimap-wrap" class="minimap-wrap" title="Click to toggle Satellite / OSM Map">
       <canvas id="minimap" width="164" height="164"></canvas>
       <div class="minimap-n">N</div>
@@ -82,7 +86,7 @@
 
     <!-- Desktop Controls Hint -->
     <div id="desktop-hints" class="desktop-hints">
-      WASD Move &bull; Shift Charge &bull; Space Leap Slam &bull; R Roar &bull; Drag Orbit &bull; Scroll Zoom &bull; G Chrome Dino &bull; T Time &bull; F Places
+      WASD Fly/Steer &bull; Q/Space Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R / Click Drop Present &bull; Drag Orbit &bull; V Switch T-Rex &bull; T Time
     </div>
 
     <!-- Mobile Touch Controls -->
@@ -93,8 +97,9 @@
         </div>
       </div>
       <div class="touch-actions">
-        <button id="t-roar" class="touch-btn roar">🦖</button>
-        <button id="t-jump" class="touch-btn">▲</button>
+        <button id="t-action" class="touch-btn roar">🎁</button>
+        <button id="t-up" class="touch-btn">▲</button>
+        <button id="t-down" class="touch-btn">▼</button>
       </div>
     </div>
   </div>
@@ -110,7 +115,20 @@
     </div>
     <div id="places-list" class="places-list"></div>
     <div class="drawer-footer">
-      Click any landmark to stomp there instantly. Press <b>G</b> to toggle Classic Monochrome Chrome Dino!
+      Click any landmark to jump there instantly. Press <b>V</b> anytime to switch between <b>Santa's Sleigh</b> and <b>Giant Google T-Rex</b>!
+    </div>
+  </div>
+
+  <!-- Victory Modal (all 20 presents delivered!) -->
+  <div id="victory-modal" class="drawer hidden">
+    <div class="victory-body">
+      <div class="brand-kicker">NOLLAIG SHONA &bull; MISSION COMPLETE</div>
+      <h2 class="victory-title">ALL 20 PRESENTS DELIVERED!</h2>
+      <p id="victory-score" class="victory-sub">Final Score: 0 PTS</p>
+      <div class="title-btn-group">
+        <button id="btn-replay-santa" class="btn-primary">🎅 DELIVER AGAIN</button>
+        <button id="btn-victory-trex" class="btn-secondary">🦖 PLAY AS T-REX</button>
+      </div>
     </div>
   </div>
 

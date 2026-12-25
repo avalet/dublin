@@ -21,6 +21,18 @@ const DUBLIN_QUIPS = [
   'Only in Dublin 4!',
   'Get a selfie with it!',
 ];
+const SANTA_QUIPS = [
+  'Look up, it’s Santa!',
+  'Happy Christmas Dublin!',
+  'Drop one on Barrow St!',
+  'Rudolph’s over Bolands!',
+  'Leave a mince pie out!',
+  'Nollaig Shona!',
+  'Best Christmas Eve ever!',
+  'Is that a flying sleigh?!',
+  'Wave at Santa!',
+  'Santa loves Dublin 4!',
+];
 
 function makeBubbleTexture(text) {
   const c = document.createElement('canvas');
@@ -236,6 +248,7 @@ export class DublinCrowdManager {
     this.dartPause = 0;
     this.activeBubbles = 0;
     this.bubbleTextures = DUBLIN_QUIPS.map((q) => makeBubbleTexture(q));
+    this.santaBubbleTextures = SANTA_QUIPS.map((q) => makeBubbleTexture(q));
 
     this._initNPCs();
     this._initBuses();
@@ -383,14 +396,69 @@ export class DublinCrowdManager {
     return scared;
   }
 
-  update(dt, trexPos, roarActive) {
-    let panickedCount = 0;
+  cheerNear(originPos, radius = 75.0) {
+    for (const n of this.npcs) {
+      const d = Math.hypot(n.group.position.x - originPos.x, n.group.position.z - originPos.z);
+      if (d < radius) {
+        n.cheerTimer = 3.5;
+        if (n.bubbleTimer <= 0 && this.activeBubbles < 5) {
+          n.bubble.material.map = this.santaBubbleTextures[Math.floor(Math.random() * this.santaBubbleTextures.length)];
+          n.bubble.material.needsUpdate = true;
+          n.bubble.visible = true;
+          n.bubbleTimer = 3.2;
+          this.activeBubbles += 1;
+        }
+      }
+    }
+  }
+
+  update(dt, actorPos, roarActive, isSantaMode = false) {
+    let reactedCount = 0;
 
     // 1. Pedestrians
     for (const n of this.npcs) {
-      const dx = n.group.position.x - trexPos.x;
-      const dz = n.group.position.z - trexPos.z;
+      const dx = n.group.position.x - actorPos.x;
+      const dz = n.group.position.z - actorPos.z;
       const d = Math.hypot(dx, dz);
+
+      if (isSantaMode) {
+        if (d < 55) n.cheerTimer = Math.max(n.cheerTimer || 0, 2.0);
+        if ((n.cheerTimer || 0) > 0) {
+          n.cheerTimer -= dt;
+          reactedCount += 1;
+          if (n.bubbleTimer <= 0 && this.activeBubbles < 5 && Math.random() < dt * 0.9) {
+            n.bubble.material.map = this.santaBubbleTextures[Math.floor(Math.random() * this.santaBubbleTextures.length)];
+            n.bubble.material.needsUpdate = true;
+            n.bubble.visible = true;
+            n.bubbleTimer = 2.8;
+            this.activeBubbles += 1;
+          }
+          // Stop & wave cheerfully up at Santa!
+          n.group.rotation.y = Math.atan2(-dx, -dz);
+          n.phase += dt * 10.0;
+          n.lArm.rotation.x = -2.8 + Math.sin(n.phase) * 0.32;
+          n.rArm.rotation.x = -2.8 - Math.sin(n.phase) * 0.32;
+          n.lLeg.rotation.x = 0; n.rLeg.rotation.x = 0;
+        } else {
+          n.t += (n.baseSpeed / n.pathLen) * n.dir * dt;
+          if (n.t > 1) { n.t = 1; n.dir = -1; }
+          else if (n.t < 0) { n.t = 0; n.dir = 1; }
+          const s = samplePolyline(n.pathPts, n.t);
+          n.group.position.x += ((s.x + s.tz * n.sideOff) - n.group.position.x) * Math.min(1, dt * 1.8);
+          n.group.position.z += ((s.z - s.tx * n.sideOff) - n.group.position.z) * Math.min(1, dt * 1.8);
+          n.group.rotation.y = Math.atan2(-s.tx * n.dir, -s.tz * n.dir);
+          n.phase += dt * 6.5;
+          n.lLeg.rotation.x = Math.sin(n.phase) * 0.45;
+          n.rLeg.rotation.x = -Math.sin(n.phase) * 0.45;
+          n.lArm.rotation.x = -Math.sin(n.phase) * 0.35;
+          n.rArm.rotation.x = Math.sin(n.phase) * 0.35;
+        }
+        if (n.bubbleTimer > 0) {
+          n.bubbleTimer -= dt;
+          if (n.bubbleTimer <= 0) { n.bubble.visible = false; this.activeBubbles = Math.max(0, this.activeBubbles - 1); }
+        }
+        continue;
+      }
 
       const triggerDist = roarActive ? 62 : 28;
       if (d < triggerDist) {
@@ -399,6 +467,8 @@ export class DublinCrowdManager {
         n.fleeX = dx * inv;
         n.fleeZ = dz * inv;
         if (n.bubbleTimer <= 0 && this.activeBubbles < 5 && Math.random() < dt * 2.0) {
+          n.bubble.material.map = this.bubbleTextures[Math.floor(Math.random() * this.bubbleTextures.length)];
+          n.bubble.material.needsUpdate = true;
           n.bubble.visible = true;
           n.bubbleTimer = 2.8 + Math.random();
           this.activeBubbles += 1;
@@ -415,7 +485,7 @@ export class DublinCrowdManager {
 
       if (n.panicTimer > 0) {
         n.panicTimer -= dt;
-        panickedCount += 1;
+        reactedCount += 1;
         const spd = 6.2;
         const b = this.walkData.bounds;
         n.group.position.x = Math.max(b.x_min + 6, Math.min(b.x_max - 6, n.group.position.x + n.fleeX * spd * dt));
@@ -448,8 +518,8 @@ export class DublinCrowdManager {
 
     // 2. Dublin Double-Decker Buses (brake politely if T-Rex is in the way!)
     for (const b of this.buses) {
-      const distRex = Math.hypot(b.mesh.position.x - trexPos.x, b.mesh.position.z - trexPos.z);
-      if (distRex > 20.0) {
+      const distActor = Math.hypot(b.mesh.position.x - actorPos.x, b.mesh.position.z - actorPos.z);
+      if (isSantaMode || distActor > 20.0) {
         b.t += (b.speed / b.len) * b.dir * dt;
         if (b.t > 1) { b.t = 1; b.dir = -1; }
         else if (b.t < 0) { b.t = 0; b.dir = 1; }
@@ -480,6 +550,6 @@ export class DublinCrowdManager {
       this.dart.rotation.y = Math.atan2(-s.tx, -s.tz);
     }
 
-    return panickedCount;
+    return reactedCount;
   }
 }

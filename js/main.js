@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DinoAudio } from './audio.js';
 import { GoogleTRex } from './trex.js';
+import { SantaSleigh } from './santa.js';
+import { SantaDeliveryGame } from './santa_game.js';
 import { DublinCrowdManager } from './npcs.js';
 
 // ---------------------------------------------------------------------------
@@ -12,16 +14,19 @@ const loadingScreen = document.getElementById('loading-screen');
 const loadBar = document.getElementById('load-bar');
 const loadStatus = document.getElementById('load-status');
 const titleScreen = document.getElementById('title-screen');
-const btnPlay = document.getElementById('btn-play');
+const btnPlaySanta = document.getElementById('btn-play-santa');
+const btnPlayTrex = document.getElementById('btn-play-trex');
 const hud = document.getElementById('hud');
 const zoneLabel = document.getElementById('zone-label');
-const panicChip = document.getElementById('panic-chip');
-const discoveryPill = document.getElementById('discovery-pill');
-const btnRoar = document.getElementById('btn-roar');
+const statusChip = document.getElementById('status-chip');
+const scorePill = document.getElementById('score-pill');
+const btnAction = document.getElementById('btn-action');
+const btnSwitchMode = document.getElementById('btn-switch-mode');
 const btnSkin = document.getElementById('btn-skin');
 const btnTime = document.getElementById('btn-time');
 const btnPlaces = document.getElementById('btn-places');
 const btnMute = document.getElementById('btn-mute');
+const desktopHints = document.getElementById('desktop-hints');
 const toastBanner = document.getElementById('toast-banner');
 const toastTitle = document.getElementById('toast-title');
 const toastSub = document.getElementById('toast-sub');
@@ -32,43 +37,48 @@ const minimapTag = document.getElementById('minimap-tag');
 const placesDrawer = document.getElementById('places-drawer');
 const placesList = document.getElementById('places-list');
 const btnClosePlaces = document.getElementById('btn-close-places');
+const victoryModal = document.getElementById('victory-modal');
+const victoryScore = document.getElementById('victory-score');
+const btnReplaySanta = document.getElementById('btn-replay-santa');
+const btnVictoryTrex = document.getElementById('btn-victory-trex');
 const touchUi = document.getElementById('touch-ui');
 const joyZone = document.getElementById('joy-zone');
 const joyKnob = document.getElementById('joy-knob');
-const btnTRoar = document.getElementById('t-roar');
-const btnTJump = document.getElementById('t-jump');
+const btnTAction = document.getElementById('t-action');
+const btnTUp = document.getElementById('t-up');
+const btnTDown = document.getElementById('t-down');
 
 // ---------------------------------------------------------------------------
-// Time-of-Day Presets
+// Time-of-Day Presets (Default = Magical Christmas Eve Night!)
 // ---------------------------------------------------------------------------
 const TIME_PRESETS = [
+  {
+    id: 'night', label: '🌙 NIGHT',
+    sky: 0x0d1b33, fog: 0x132440, fogDensity: 0.00145,
+    sunColor: 0x99bef0, sunIntensity: 1.05, sunPos: [-120, 175, 110],
+    hemiSky: 0x4b6e9e, hemiGround: 0x282423, hemiIntensity: 0.92,
+    exposure: 1.24, emissiveBoost: 4.2, waterColor: 0x071321,
+  },
   {
     id: 'morning', label: '☀ MORNING',
     sky: 0x7ab2e8, fog: 0xaacae8, fogDensity: 0.00135,
     sunColor: 0xfff3de, sunIntensity: 2.9, sunPos: [190, 175, -130],
     hemiSky: 0xa2d0ff, hemiGround: 0x5c574d, hemiIntensity: 1.08,
-    exposure: 1.08, emissiveBoost: 0.75, waterColor: 0x0c3040,
+    exposure: 1.08, emissiveBoost: 0.8, waterColor: 0x0c3040,
   },
   {
     id: 'golden', label: '🌇 GOLDEN',
     sky: 0xe39b66, fog: 0xdca178, fogDensity: 0.00165,
     sunColor: 0xffb36c, sunIntensity: 3.15, sunPos: [-240, 82, 130],
     hemiSky: 0xffc69c, hemiGround: 0x45352d, hemiIntensity: 0.90,
-    exposure: 1.05, emissiveBoost: 1.25, waterColor: 0x162e36,
+    exposure: 1.05, emissiveBoost: 1.6, waterColor: 0x162e36,
   },
   {
     id: 'overcast', label: '☁ OVERCAST',
     sky: 0xb0bcc6, fog: 0xb7c2cb, fogDensity: 0.0020,
     sunColor: 0xe6edf5, sunIntensity: 1.2, sunPos: [110, 210, 90],
     hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
-    exposure: 1.02, emissiveBoost: 0.95, waterColor: 0x1e2f36,
-  },
-  {
-    id: 'night', label: '🌙 NIGHT',
-    sky: 0x0b1526, fog: 0x0f1c31, fogDensity: 0.0020,
-    sunColor: 0x7ba8e8, sunIntensity: 0.70, sunPos: [-120, 160, 110],
-    hemiSky: 0x3b5880, hemiGround: 0x201d1c, hemiIntensity: 0.65,
-    exposure: 1.22, emissiveBoost: 3.8, waterColor: 0x050e17,
+    exposure: 1.02, emissiveBoost: 1.2, waterColor: 0x1e2f36,
   },
 ];
 
@@ -80,7 +90,6 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = TIME_PRESETS[0].exposure;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -89,58 +98,43 @@ scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 1900);
-
-const hemiLight = new THREE.HemisphereLight(0xa2d0ff, 0x5c574d, 1.08);
+const hemiLight = new THREE.HemisphereLight(0x4b6e9e, 0x282423, 0.92);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff3de, 2.9);
+const sunLight = new THREE.DirectionalLight(0x99bef0, 1.05);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 560;
+sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 560;
 const shadowHalf = 155;
-sunLight.shadow.camera.left = -shadowHalf;
-sunLight.shadow.camera.right = shadowHalf;
-sunLight.shadow.camera.top = shadowHalf;
-sunLight.shadow.camera.bottom = -shadowHalf;
-sunLight.shadow.bias = -0.0005;
-sunLight.shadow.normalBias = 0.05;
-scene.add(sunLight);
-scene.add(sunLight.target);
+sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf;
+sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
+sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.05;
+scene.add(sunLight); scene.add(sunLight.target);
 
-// Sky dome gradient
 const skyMat = new THREE.ShaderMaterial({
-  side: THREE.BackSide,
-  depthWrite: false,
+  side: THREE.BackSide, depthWrite: false,
   uniforms: {
-    topColor: { value: new THREE.Color(0x2d6cb0) },
-    horizonColor: { value: new THREE.Color(0xbad4ed) },
-    bottomColor: { value: new THREE.Color(0x708496) },
+    topColor: { value: new THREE.Color(0x060e1f) },
+    horizonColor: { value: new THREE.Color(0x162a48) },
+    bottomColor: { value: new THREE.Color(0x0a1322) },
   },
-  vertexShader: `
-    varying vec3 vWP;
-    void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }
-  `,
-  fragmentShader: `
-    uniform vec3 topColor, horizonColor, bottomColor;
-    varying vec3 vWP;
-    void main() {
-      float h = normalize(vWP).y;
-      vec3 c = h >= 0.0 ? mix(horizonColor, topColor, pow(h, 0.55)) : mix(horizonColor, bottomColor, pow(-h, 0.6));
-      gl_FragColor = vec4(c, 1.0);
-    }
-  `,
+  vertexShader: `varying vec3 vWP; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `uniform vec3 topColor,horizonColor,bottomColor; varying vec3 vWP; void main(){ float h=normalize(vWP).y; vec3 c=h>=0.0?mix(horizonColor,topColor,pow(h,0.55)):mix(horizonColor,bottomColor,pow(-h,0.6)); gl_FragColor=vec4(c,1.0); }`,
 });
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 24, 16), skyMat);
 scene.add(skyDome);
 
 // ---------------------------------------------------------------------------
-// State
+// Actors & State (DEFAULT = SANTA!)
 // ---------------------------------------------------------------------------
 const audio = new DinoAudio();
+const santa = new SantaSleigh();
 const trex = new GoogleTRex();
+scene.add(santa.root);
 scene.add(trex.root);
+trex.root.visible = false;
 
+let santaGame = null;
 let crowd = null;
 let walkData = null;
 let loadedEmissives = [];
@@ -148,94 +142,76 @@ let waterMaterials = [];
 let shockwaves = [];
 
 let state = 'loading';
-let timeIdx = 0;
+let playMode = 'santa'; // 'santa' (DEFAULT!) | 'trex'
+let timeIdx = 0;        // 0 = Christmas Eve Night!
+
+// Santa flight state
+let santaPos = new THREE.Vector3(-25.0, 42.0, 96.0);
+let santaYaw = -0.15;
+let santaVel = new THREE.Vector3();
+let dropCooldown = 0;
+
+// T-Rex state
 let rexPos = new THREE.Vector3(-25.5, 4.82, 88.0);
 let rexYaw = -0.10;
 let rexVelY = 0;
 let grounded = true;
 let rexSpeed = 0;
-let camYaw = -0.10;
-let camPitch = 0.28;
-let camDist = 40.0;
+
+// Camera
+let camYaw = -0.15;
+let camPitch = 0.30;
+let camDist = 36.0;
 let shakeAmount = 0;
-let titleAngle = 0.55;
+let titleAngle = 0.45;
 let visited = new Set();
-let discoverableCount = 7;
 let minimapMode = 'sat';
-let minimapImgSat = null;
-let minimapImgOsm = null;
+let minimapImgSat = null, minimapImgOsm = null;
 let toastTimer = null;
 
 // Input
 const keys = {};
-let isDragging = false;
-let lastPX = 0, lastPY = 0;
+let isDragging = false, lastPX = 0, lastPY = 0;
 let joyActive = false, joyId = null, joyVec = { x: 0, y: 0 };
+let touchUp = false, touchDown = false;
 let touchLookId = null, touchLX = 0, touchLY = 0;
 
 // ---------------------------------------------------------------------------
-// Shockwave / Dust / Water Splash Rings
+// Helpers
 // ---------------------------------------------------------------------------
 function spawnRing(x, y, z, color = 0xddd4c2, maxScale = 22.0, dur = 0.65) {
   const geo = new THREE.RingGeometry(0.9, 1.5, 28);
   geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.72,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y + 0.15, z);
   scene.add(m);
   shockwaves.push({ mesh: m, mat, t: 0, dur, maxScale });
 }
-
 function updateShockwaves(dt) {
   for (let i = shockwaves.length - 1; i >= 0; i--) {
-    const sw = shockwaves[i];
-    sw.t += dt;
-    const f = sw.t / sw.dur;
-    if (f >= 1) {
-      scene.remove(sw.mesh);
-      sw.mesh.geometry.dispose();
-      sw.mat.dispose();
-      shockwaves.splice(i, 1);
-      continue;
-    }
-    const sc = 1 + f * sw.maxScale;
-    sw.mesh.scale.set(sc, 1, sc);
-    sw.mat.opacity = 0.72 * (1 - f);
+    const sw = shockwaves[i]; sw.t += dt; const f = sw.t / sw.dur;
+    if (f >= 1) { scene.remove(sw.mesh); sw.mesh.geometry.dispose(); sw.mat.dispose(); shockwaves.splice(i, 1); continue; }
+    const sc = 1 + f * sw.maxScale; sw.mesh.scale.set(sc, 1, sc); sw.mat.opacity = 0.72 * (1 - f);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Collision Helpers
-// ---------------------------------------------------------------------------
 function pointInPoly(x, z, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], zi = poly[i][1];
-    const xj = poly[j][0], zj = poly[j][1];
-    if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) + 1e-12) + xi)) {
-      inside = !inside;
-    }
+    const xi = poly[i][0], zi = poly[i][1], xj = poly[j][0], zj = poly[j][1];
+    if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) + 1e-12) + xi)) inside = !inside;
   }
   return inside;
 }
-
 function isInWater(x, z) {
   if (!walkData) return false;
   for (const w of walkData.water_zones) {
     const a = w.aabb;
-    if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3] && pointInPoly(x, z, w.poly)) {
-      return true;
-    }
+    if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3] && pointInPoly(x, z, w.poly)) return true;
   }
   return false;
 }
-
 function isBlockedTall(x, z, radius = 3.2) {
   if (!walkData) return false;
   const b = walkData.bounds;
@@ -244,33 +220,9 @@ function isBlockedTall(x, z, radius = 3.2) {
   for (const c of (walkData.tall_colliders || [])) {
     const a = c.aabb;
     if (x + radius < a[0] || x - radius > a[1] || z + radius < a[2] || z - radius > a[3]) continue;
-    for (const [ox, oz] of offs) {
-      if (pointInPoly(x + ox, z + oz, c.poly)) return true;
-    }
+    for (const [ox, oz] of offs) if (pointInPoly(x + ox, z + oz, c.poly)) return true;
   }
   return false;
-}
-
-// ---------------------------------------------------------------------------
-// Actions: Roar, Jump, Time, Skin, Teleport
-// ---------------------------------------------------------------------------
-function doRoar() {
-  audio.unlock();
-  audio.playRoar();
-  trex.triggerRoar();
-  shakeAmount = Math.max(shakeAmount, 0.85);
-  spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, 0xea4335, 36.0, 0.85);
-  if (crowd) {
-    const n = crowd.scareRadius(rexPos, 68.0);
-    if (n > 0) showToast('ROOOOAAR!', `Startled ${n} Dubliners across Grand Canal Dock!`);
-  }
-}
-
-function doJump() {
-  if (!grounded) return;
-  audio.unlock();
-  rexVelY = 14.2;
-  grounded = false;
 }
 
 function applyTimePreset(idx) {
@@ -287,10 +239,11 @@ function applyTimePreset(idx) {
   hemiLight.intensity = p.hemiIntensity;
   renderer.toneMappingExposure = p.exposure;
   skyMat.uniforms.horizonColor.value.setHex(p.fog);
-  skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.id === 'night' ? 0.55 : 0.72);
+  skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.id === 'night' ? 0.45 : 0.72);
   skyMat.uniforms.bottomColor.value.setHex(p.fog).multiplyScalar(0.5);
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
+  if (santaGame) santaGame.setSnowVisible(playMode === 'santa' || p.id === 'night');
 }
 
 function showToast(title, sub) {
@@ -301,20 +254,83 @@ function showToast(title, sub) {
   toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 3200);
 }
 
+function setPlayMode(nextMode) {
+  playMode = nextMode;
+  victoryModal.classList.add('hidden');
+  const isSanta = playMode === 'santa';
+  santa.root.visible = isSanta;
+  trex.root.visible = !isSanta;
+  if (santaGame) {
+    santaGame.setVisible(isSanta);
+    santaGame.setSnowVisible(isSanta || TIME_PRESETS[timeIdx].id === 'night');
+  }
+  btnAction.textContent = isSanta ? '🎁 DROP' : '🦖 ROAR';
+  btnTAction.textContent = isSanta ? '🎁' : '🦖';
+  btnSwitchMode.textContent = isSanta ? '🦖 T-REX' : '🎅 SANTA';
+  btnSkin.classList.toggle('hidden', isSanta);
+  btnTDown.classList.toggle('hidden', !isSanta);
+
+  if (isSanta) {
+    camDist = 36.0; camPitch = 0.30;
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R / Click Drop Present • Drag Orbit • V Switch T-Rex • T Time';
+    if (santaGame) {
+      scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
+    }
+    audio.playJingleBell();
+  } else {
+    camDist = 40.0; camPitch = 0.28;
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap Slam • R Roar • Drag Orbit • Scroll Zoom • G Chrome Dino • V Santa • T Time';
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 7}`;
+    audio.playRoar();
+  }
+}
+
+function doPrimaryAction() {
+  audio.unlock();
+  if (playMode === 'santa') {
+    if (!santaGame || dropCooldown > 0) return;
+    dropCooldown = 0.28;
+    santa.waveCheer();
+    santaGame.dropPresent(santaPos, santaVel);
+    audio.playPresentDrop();
+  } else {
+    audio.playRoar();
+    trex.triggerRoar();
+    shakeAmount = Math.max(shakeAmount, 0.85);
+    spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, 0xea4335, 36.0, 0.85);
+    if (crowd) {
+      const n = crowd.scareRadius(rexPos, 68.0);
+      if (n > 0) showToast('ROOOOAAR!', `Startled ${n} Dubliners across Grand Canal Dock!`);
+    }
+  }
+}
+
+function doJump() {
+  if (playMode !== 'trex' || !grounded) return;
+  audio.unlock();
+  rexVelY = 14.2;
+  grounded = false;
+}
+
 function markVisited(lm) {
   if (!lm || !lm.discoverable || visited.has(lm.id)) return;
   visited.add(lm.id);
-  discoveryPill.textContent = `VISITED ${visited.size} / ${discoverableCount}`;
-  showToast(`DISCOVERED: ${lm.title.toUpperCase()}`, lm.subtitle);
+  if (playMode === 'trex') {
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData.landmarks.length}`;
+    showToast(`DISCOVERED: ${lm.title.toUpperCase()}`, lm.subtitle);
+  }
   renderPlacesList();
 }
 
 function teleportTo(lm) {
-  rexPos.set(lm.pos[0], isInWater(lm.pos[0], lm.pos[2]) ? walkData.water_y : walkData.ground_y + 0.14, lm.pos[2]);
-  rexYaw = lm.yaw;
-  camYaw = lm.yaw;
-  rexVelY = 0;
-  grounded = true;
+  if (playMode === 'santa') {
+    santaPos.set(lm.pos[0], 46.0, lm.pos[2] + 22.0);
+    santaYaw = lm.yaw; camYaw = lm.yaw;
+    audio.playJingleBell();
+  } else {
+    rexPos.set(lm.pos[0], isInWater(lm.pos[0], lm.pos[2]) ? walkData.water_y : walkData.ground_y + 0.14, lm.pos[2]);
+    rexYaw = lm.yaw; camYaw = lm.yaw; rexVelY = 0; grounded = true;
+  }
   zoneLabel.textContent = lm.title.toUpperCase();
   markVisited(lm);
   placesDrawer.classList.add('hidden');
@@ -328,11 +344,8 @@ function renderPlacesList() {
     btn.className = 'place-item';
     const isVis = visited.has(lm.id);
     btn.innerHTML = `
-      <div>
-        <div class="place-name">${lm.title}</div>
-        <div class="place-sub">${lm.subtitle}</div>
-      </div>
-      <span class="place-badge ${isVis ? 'visited' : ''}">${isVis ? '✓ VISITED' : 'STOMP'}</span>
+      <div><div class="place-name">${lm.title}</div><div class="place-sub">${lm.subtitle}</div></div>
+      <span class="place-badge ${isVis ? 'visited' : ''}">${isVis ? '✓ VISITED' : 'GO'}</span>
     `;
     btn.addEventListener('click', () => teleportTo(lm));
     placesList.appendChild(btn);
@@ -340,66 +353,56 @@ function renderPlacesList() {
 }
 
 // ---------------------------------------------------------------------------
-// Minimap (Shows T-Rex, NPCs, Buses, DART train & Landmarks!)
+// Minimap (Delivery Beacons, Sleigh/T-Rex, NPCs, Buses, DART!)
 // ---------------------------------------------------------------------------
 function drawMinimap() {
   if (!walkData) return;
-  const ctx = minimapCtx;
-  const w = minimapCanvas.width;
-  const h = minimapCanvas.height;
+  const ctx = minimapCtx, w = minimapCanvas.width, h = minimapCanvas.height;
   ctx.clearRect(0, 0, w, h);
-
   const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
   if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, 0, 0, w, h);
-  else { ctx.fillStyle = '#182430'; ctx.fillRect(0, 0, w, h); }
+  else { ctx.fillStyle = '#142030'; ctx.fillRect(0, 0, w, h); }
 
   const b = walkData.bounds;
-  const toPx = (x, z) => [
-    ((x - b.x_min) / (b.x_max - b.x_min)) * w,
-    ((z - b.z_min) / (b.z_max - b.z_min)) * h,
-  ];
+  const toPx = (x, z) => [((x - b.x_min) / (b.x_max - b.x_min)) * w, ((z - b.z_min) / (b.z_max - b.z_min)) * h];
 
-  // Live Dubliners (tiny pale dots / red when panicked!)
   if (crowd) {
     for (const n of crowd.npcs) {
       const [nx, ny] = toPx(n.group.position.x, n.group.position.z);
-      ctx.fillStyle = n.panicTimer > 0 ? '#ff4444' : 'rgba(255,255,255,0.75)';
-      ctx.fillRect(nx - 1, ny - 1, 2.2, 2.2);
+      ctx.fillStyle = (playMode === 'trex' && n.panicTimer > 0) ? '#ff4444' : 'rgba(255,255,255,0.7)';
+      ctx.fillRect(nx - 1, ny - 1, 2, 2);
     }
-    // DART train green bar
     if (crowd.dart) {
       const [dx, dy] = toPx(crowd.dart.position.x, crowd.dart.position.z);
-      ctx.fillStyle = '#34d399';
-      ctx.beginPath(); ctx.arc(dx, dy, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx, dy, 3.8, 0, Math.PI * 2); ctx.fill();
     }
-    // Buses yellow squares
     for (const bus of crowd.buses) {
       const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(bx - 2.5, by - 2.5, 5, 5);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(bx - 2.2, by - 2.2, 4.4, 4.4);
     }
   }
 
-  // Landmarks
-  for (const lm of walkData.landmarks) {
-    const [lx, ly] = toPx(lm.pos[0], lm.pos[2]);
-    ctx.beginPath(); ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = visited.has(lm.id) ? '#f2b134' : '#4cd4f7';
-    ctx.fill();
+  // Delivery targets in Santa Mode!
+  if (playMode === 'santa' && santaGame) {
+    for (const t of santaGame.targets) {
+      const [tx, ty] = toPx(t.pos[0], t.pos[2]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, t.is_landmark ? 4.4 : 3.0, 0, Math.PI * 2);
+      ctx.fillStyle = t.delivered ? '#22c55e' : (t.is_landmark ? '#facc15' : '#ef4444');
+      ctx.fill();
+      if (!t.delivered) { ctx.lineWidth = 1; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+    }
   }
 
-  // Giant T-Rex marker + facing cone
-  const [px, py] = toPx(rexPos.x, rexPos.z);
-  const fx = -Math.sin(rexYaw), fz = -Math.cos(rexYaw);
-  const ang = Math.atan2(fz, fx);
-  ctx.beginPath();
-  ctx.moveTo(px, py);
-  ctx.arc(px, py, 18, ang - 0.55, ang + 0.55);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(234, 67, 53, 0.35)';
-  ctx.fill();
-  ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-  ctx.fillStyle = '#ea4335'; ctx.fill();
+  // Player icon + cone
+  const pos = playMode === 'santa' ? santaPos : rexPos;
+  const yaw = playMode === 'santa' ? santaYaw : rexYaw;
+  const [px, py] = toPx(pos.x, pos.z);
+  const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 18, ang - 0.55, ang + 0.55); ctx.closePath();
+  ctx.fillStyle = playMode === 'santa' ? 'rgba(250, 204, 21, 0.35)' : 'rgba(234, 67, 53, 0.35)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+  ctx.fillStyle = playMode === 'santa' ? '#dc2626' : '#ea4335'; ctx.fill();
   ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
 }
 
@@ -407,19 +410,26 @@ function drawMinimap() {
 // Input Handlers
 // ---------------------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
-  const code = e.code;
-  keys[code] = true;
-  if (state === 'title' && (code === 'Space' || code === 'Enter')) { e.preventDefault(); enterDublin(); return; }
+  const code = e.code; keys[code] = true;
+  if (state === 'title' && (code === 'Space' || code === 'Enter')) { e.preventDefault(); startGame('santa'); return; }
   if (state !== 'playing') return;
 
-  if (code === 'Space') { e.preventDefault(); doJump(); }
-  else if (code === 'KeyR') doRoar();
-  else if (code === 'KeyG') {
+  if (code === 'KeyR') doPrimaryAction();
+  else if (code === 'Space') {
+    e.preventDefault();
+    if (playMode === 'trex') doJump();
+  }
+  else if (code === 'KeyV') setPlayMode(playMode === 'santa' ? 'trex' : 'santa');
+  else if (code === 'KeyG' && playMode === 'trex') {
     const sk = trex.toggleSkin();
     btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
   }
   else if (code === 'KeyT') applyTimePreset(timeIdx + 1);
-  else if (code === 'KeyF') placesDrawer.classList.toggle('hidden');
+  else if (code === 'KeyF') {
+    if (playMode === 'santa') doPrimaryAction();
+    else placesDrawer.classList.toggle('hidden');
+  }
+  else if (code === 'KeyP') placesDrawer.classList.toggle('hidden');
   else if (code === 'KeyN') toggleMute();
   else if (code === 'Escape') placesDrawer.classList.add('hidden');
 });
@@ -427,119 +437,92 @@ window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
 canvas.addEventListener('mousedown', (e) => {
   if (state !== 'playing' || e.button !== 0) return;
-  audio.unlock();
-  isDragging = true; lastPX = e.clientX; lastPY = e.clientY;
+  audio.unlock(); isDragging = true; lastPX = e.clientX; lastPY = e.clientY;
 });
 window.addEventListener('mouseup', () => { isDragging = false; });
 window.addEventListener('mousemove', (e) => {
   if (state !== 'playing' || !isDragging) return;
   camYaw -= (e.clientX - lastPX) * 0.0055;
-  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.06, 1.15);
+  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.05, 1.22);
   lastPX = e.clientX; lastPY = e.clientY;
 });
-canvas.addEventListener('wheel', (e) => {
-  camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 18.0, 125.0);
-}, { passive: true });
+canvas.addEventListener('wheel', (e) => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 18.0, 125.0); }, { passive: true });
 
-// Touch orbit on right canvas
+// Touch look
 canvas.addEventListener('touchstart', (e) => {
-  if (state !== 'playing') return;
-  audio.unlock();
-  for (const t of e.changedTouches) {
-    if (touchLookId === null) { touchLookId = t.identifier; touchLX = t.clientX; touchLY = t.clientY; }
-  }
+  if (state !== 'playing') return; audio.unlock();
+  for (const t of e.changedTouches) if (touchLookId === null) { touchLookId = t.identifier; touchLX = t.clientX; touchLY = t.clientY; }
 }, { passive: true });
 canvas.addEventListener('touchmove', (e) => {
   if (state !== 'playing') return;
-  for (const t of e.changedTouches) {
-    if (t.identifier === touchLookId) {
-      camYaw -= (t.clientX - touchLX) * 0.006;
-      camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005, 0.06, 1.15);
-      touchLX = t.clientX; touchLY = t.clientY;
-    }
+  for (const t of e.changedTouches) if (t.identifier === touchLookId) {
+    camYaw -= (t.clientX - touchLX) * 0.006;
+    camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005, 0.05, 1.22);
+    touchLX = t.clientX; touchLY = t.clientY;
   }
 }, { passive: true });
-const endTouchLook = (e) => { for (const t of e.changedTouches) if (t.identifier === touchLookId) touchLookId = null; };
-canvas.addEventListener('touchend', endTouchLook, { passive: true });
-canvas.addEventListener('touchcancel', endTouchLook, { passive: true });
+const endTL = (e) => { for (const t of e.changedTouches) if (t.identifier === touchLookId) touchLookId = null; };
+canvas.addEventListener('touchend', endTL, { passive: true });
+canvas.addEventListener('touchcancel', endTL, { passive: true });
 
-// Joystick
 function updateJoy(cx0, cy0) {
   const rect = joyZone.getBoundingClientRect();
-  let dx = cx0 - (rect.left + rect.width / 2);
-  let dy = cy0 - (rect.top + rect.height / 2);
+  let dx = cx0 - (rect.left + rect.width / 2), dy = cy0 - (rect.top + rect.height / 2);
   const maxR = 42, d = Math.hypot(dx, dy);
   if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
   joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   joyVec.x = dx / maxR; joyVec.y = dy / maxR;
 }
-joyZone.addEventListener('touchstart', (e) => {
-  e.stopPropagation(); audio.unlock();
-  const t = e.changedTouches[0]; joyActive = true; joyId = t.identifier; updateJoy(t.clientX, t.clientY);
-}, { passive: false });
-joyZone.addEventListener('touchmove', (e) => {
-  e.preventDefault(); e.stopPropagation();
-  for (const t of e.changedTouches) if (t.identifier === joyId) updateJoy(t.clientX, t.clientY);
-}, { passive: false });
+joyZone.addEventListener('touchstart', (e) => { e.stopPropagation(); audio.unlock(); const t = e.changedTouches[0]; joyActive = true; joyId = t.identifier; updateJoy(t.clientX, t.clientY); }, { passive: false });
+joyZone.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === joyId) updateJoy(t.clientX, t.clientY); }, { passive: false });
 const resetJoy = () => { joyActive = false; joyId = null; joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
-joyZone.addEventListener('touchend', resetJoy);
-joyZone.addEventListener('touchcancel', resetJoy);
+joyZone.addEventListener('touchend', resetJoy); joyZone.addEventListener('touchcancel', resetJoy);
 
-btnTRoar.addEventListener('touchstart', (e) => { e.preventDefault(); doRoar(); });
-btnTJump.addEventListener('touchstart', (e) => { e.preventDefault(); doJump(); });
+btnTAction.addEventListener('touchstart', (e) => { e.preventDefault(); doPrimaryAction(); });
+btnTUp.addEventListener('touchstart', (e) => { e.preventDefault(); if (playMode === 'trex') doJump(); else touchUp = true; });
+btnTUp.addEventListener('touchend', () => { touchUp = false; });
+btnTDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown = true; });
+btnTDown.addEventListener('touchend', () => { touchDown = false; });
 
-function toggleMute() {
-  audio.setMuted(!audio.muted);
-  btnMute.textContent = audio.muted ? '🔇' : '🔊';
-}
+function toggleMute() { audio.setMuted(!audio.muted); btnMute.textContent = audio.muted ? '🔇' : '🔊'; }
 
-btnPlay.addEventListener('click', enterDublin);
-btnRoar.addEventListener('click', doRoar);
-btnSkin.addEventListener('click', () => {
-  const sk = trex.toggleSkin();
-  btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
-});
+btnPlaySanta.addEventListener('click', () => startGame('santa'));
+btnPlayTrex.addEventListener('click', () => startGame('trex'));
+btnAction.addEventListener('click', doPrimaryAction);
+btnSwitchMode.addEventListener('click', () => setPlayMode(playMode === 'santa' ? 'trex' : 'santa'));
+btnSkin.addEventListener('click', () => { const sk = trex.toggleSkin(); btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME'; });
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
 btnPlaces.addEventListener('click', () => placesDrawer.classList.toggle('hidden'));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));
 btnMute.addEventListener('click', toggleMute);
-minimapWrap.addEventListener('click', () => {
-  minimapMode = minimapMode === 'sat' ? 'osm' : 'sat';
-  minimapTag.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP';
-});
+btnReplaySanta.addEventListener('click', () => { santaGame.reset(); victoryModal.classList.add('hidden'); scorePill.textContent = `🎁 0 / ${santaGame.targets.length} • 0 PTS`; audio.playJingleBell(); });
+btnVictoryTrex.addEventListener('click', () => setPlayMode('trex'));
+minimapWrap.addEventListener('click', () => { minimapMode = minimapMode === 'sat' ? 'osm' : 'sat'; minimapTag.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP'; });
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-function enterDublin() {
+function startGame(chosenMode = 'santa') {
   audio.unlock();
   state = 'playing';
   titleScreen.classList.add('hidden');
   hud.classList.remove('hidden');
   if (window.matchMedia('(pointer: coarse)').matches) touchUi.classList.remove('hidden');
-  const spawn = walkData.landmarks[0];
-  rexPos.set(spawn.pos[0], walkData.ground_y + 0.14, spawn.pos[2]);
-  rexYaw = spawn.yaw;
-  camYaw = spawn.yaw;
-  markVisited(spawn);
-  doRoar();
+  setPlayMode(chosenMode);
+  if (chosenMode === 'santa') {
+    showToast('HO HO HO! FLY OVER DUBLIN!', 'Aim the ring over glowing chimneys & press R or 🎁 DROP!');
+  } else {
+    showToast('ROOOOAAR!', 'Stomp Barrow Street, splash the dock, & press R to roar!');
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Init & Asset Streaming
+// Init
 // ---------------------------------------------------------------------------
 async function init() {
   try {
     const resp = await fetch('./data/walk_data.json');
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
-    discoverableCount = walkData.landmarks.filter((l) => l.discoverable).length;
-    discoveryPill.textContent = `VISITED 0 / ${discoverableCount}`;
     renderPlacesList();
-
     minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg';
     minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
 
@@ -571,7 +554,7 @@ async function init() {
         const mn = (m.name || '').toLowerCase();
         if (mn.includes('water') && !mn.includes('waterways')) {
           m.metalness = 0.28; m.roughness = 0.08; waterMaterials.push(m);
-        } else if (mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb')) {
+        } else if (mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') || mn.includes('warm_window_glow') || mn.includes('festive_bulb')) {
           m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost; loadedEmissives.push(m);
         } else if (mn.includes('skybridge_tealglass')) {
           m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
@@ -580,23 +563,20 @@ async function init() {
     });
     scene.add(city);
 
-    // Spawn Dublin NPCs, Double-Decker Buses & Elevated DART Train!
+    santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
+    santaGame.setVisible(true);
     crowd = new DublinCrowdManager(scene, walkData);
 
-    // Place Giant T-Rex on Barrow St for live title screen orbit
-    const sp = walkData.landmarks[0];
-    rexPos.set(sp.pos[0], walkData.ground_y + 0.14, sp.pos[2]);
+    // Position Santa for live title-screen fly-by
+    santa.root.position.copy(santaPos);
+    santa.root.rotation.y = santaYaw;
+    rexPos.set(-25.5, walkData.ground_y + 0.14, 88.0);
     trex.root.position.copy(rexPos);
-    trex.root.rotation.y = sp.yaw;
 
-    applyTimePreset(0);
+    applyTimePreset(0); // Magical Christmas Eve Night by default!
     loadBar.style.width = '100%';
-    loadStatus.textContent = 'Ready!';
-    setTimeout(() => {
-      loadingScreen.classList.add('hidden');
-      titleScreen.classList.remove('hidden');
-      state = 'title';
-    }, 200);
+    loadStatus.textContent = 'Ho Ho Ho — Ready!';
+    setTimeout(() => { loadingScreen.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title'; }, 220);
   } catch (err) {
     console.error(err);
     loadStatus.textContent = `Load error: ${err.message}`;
@@ -610,20 +590,16 @@ const clock = new THREE.Clock();
 
 function updateShadowFollow(tx, tz) {
   const p = TIME_PRESETS[timeIdx];
-  sunLight.target.position.set(tx, 8, tz);
+  sunLight.target.position.set(tx, 10, tz);
   sunLight.position.set(tx + p.sunPos[0] * 0.85, p.sunPos[1], tz + p.sunPos[2] * 0.85);
 }
 
-function updateGame(dt) {
-  if (keys.KeyQ) camYaw += 1.9 * dt;
-  if (keys.KeyE) camYaw -= 1.9 * dt;
+function updateSanta(dt) {
+  dropCooldown = Math.max(0, dropCooldown - dt);
+  if (keys.KeyQ && !keys.Space) { /* Q can also lift gently below */ }
 
-  // Camera-relative movement direction
-  const fwdX = -Math.sin(camYaw);
-  const fwdZ = -Math.cos(camYaw);
-  const rightX = Math.cos(camYaw);
-  const rightZ = -Math.sin(camYaw);
-
+  const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
   let inF = 0, inR = 0;
   if (keys.KeyW || keys.ArrowUp) inF += 1;
   if (keys.KeyS || keys.ArrowDown) inF -= 1;
@@ -633,94 +609,153 @@ function updateGame(dt) {
 
   const mLen = Math.hypot(inF, inR);
   if (mLen > 1) { inF /= mLen; inR /= mLen; }
+  const turbo = keys.ShiftLeft || keys.ShiftRight;
+  const maxSpd = turbo ? 52.0 : 28.0;
 
+  let tVx = (fwdX * inF + rightX * inR) * maxSpd;
+  let tVz = (fwdZ * inF + rightZ * inR) * maxSpd;
+  let tVy = 0;
+  if (keys.Space || keys.KeyQ || touchUp) tVy = turbo ? 26.0 : 16.0;
+  if (keys.KeyC || keys.ControlLeft || keys.ControlRight || touchDown) tVy = -(turbo ? 26.0 : 16.0);
+
+  // Smooth magical sleigh momentum
+  santaVel.x += (tVx - santaVel.x) * Math.min(1, dt * 4.5);
+  santaVel.z += (tVz - santaVel.z) * Math.min(1, dt * 4.5);
+  santaVel.y += (tVy - santaVel.y) * Math.min(1, dt * 5.0);
+
+  const b = walkData.bounds;
+  santaPos.x = THREE.MathUtils.clamp(santaPos.x + santaVel.x * dt, b.x_min - 50, b.x_max + 50);
+  santaPos.z = THREE.MathUtils.clamp(santaPos.z + santaVel.z * dt, b.z_min - 50, b.z_max + 50);
+  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, 18.0, 145.0);
+
+  const hSpd = Math.hypot(santaVel.x, santaVel.z);
+  let bank = 0;
+  if (hSpd > 2.0) {
+    const ty = Math.atan2(-santaVel.x, -santaVel.z);
+    let diff = ty - santaYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    santaYaw += diff * Math.min(1, dt * 5.2);
+    bank = THREE.MathUtils.clamp(diff * 0.75, -0.42, 0.42);
+  }
+  const pitchTilt = THREE.MathUtils.clamp(santaVel.y * 0.015, -0.25, 0.25);
+
+  santa.root.position.copy(santaPos);
+  santa.root.rotation.y = santaYaw;
+  santa.update(dt, hSpd, bank, pitchTilt);
+
+  if (santaGame) {
+    santaGame.updateSnow(dt, santaPos);
+    santaGame.update(
+      dt, santaPos,
+      (target, pts, combo, done, total) => {
+        audio.playDeliveryChime(combo);
+        scorePill.textContent = `🎁 ${done} / ${total} • ${santaGame.score} PTS`;
+        showToast(`+${pts} PTS (${target.label})`, combo > 1 ? `🔥 ${combo}× Christmas Streak! (${done}/${total})` : `Present delivered! (${done}/${total})`);
+        if (crowd) crowd.cheerNear(new THREE.Vector3(...target.pos), 85.0);
+      },
+      (finalScore) => {
+        audio.playVictoryFanfare();
+        victoryScore.textContent = `Final Score: ${finalScore} PTS — Nollaig Shona, Dublin!`;
+        victoryModal.classList.remove('hidden');
+      }
+    );
+    statusChip.textContent = santaGame.combo > 1
+      ? `🎅 SANTA • STREAK ${santaGame.combo}× • ALT ${Math.round(santaPos.y - 4.5)}m`
+      : `🎅 SANTA SLEIGH • ALT ${Math.round(santaPos.y - 4.5)}m`;
+  }
+
+  if (crowd) crowd.update(dt, santaPos, false, true);
+
+  // Smooth third-person sleigh camera
+  const lookTarget = new THREE.Vector3(santaPos.x, santaPos.y + 2.5, santaPos.z);
+  const cx = lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+  const cy = Math.max(12.0, lookTarget.y + Math.sin(camPitch) * camDist);
+  const cz = lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+  camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 8.0));
+  camera.lookAt(lookTarget);
+
+  skyDome.position.copy(camera.position);
+  updateShadowFollow(santaPos.x, santaPos.z);
+  drawMinimap();
+
+  let nearest = null, bestD = Infinity;
+  for (const lm of walkData.landmarks) {
+    const d = Math.hypot(santaPos.x - lm.pos[0], santaPos.z - lm.pos[2]);
+    if (d < bestD) { bestD = d; nearest = lm; }
+  }
+  zoneLabel.textContent = (nearest && bestD < 95) ? nearest.title.toUpperCase() : 'GRAND CANAL DOCK • DUBLIN 4';
+}
+
+function updateTrex(dt) {
+  if (keys.KeyQ) camYaw += 1.9 * dt;
+  if (keys.KeyE) camYaw -= 1.9 * dt;
+
+  const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+  let inF = 0, inR = 0;
+  if (keys.KeyW || keys.ArrowUp) inF += 1;
+  if (keys.KeyS || keys.ArrowDown) inF -= 1;
+  if (keys.KeyD || keys.ArrowRight) inR += 1;
+  if (keys.KeyA || keys.ArrowLeft) inR -= 1;
+  if (joyActive) { inF -= joyVec.y; inR += joyVec.x; }
+
+  const mLen = Math.hypot(inF, inR);
+  if (mLen > 1) { inF /= mLen; inR /= mLen; }
   const sprinting = keys.ShiftLeft || keys.ShiftRight;
   const maxSpd = sprinting ? 23.0 : 12.5;
   rexSpeed = mLen * maxSpd;
 
   if (mLen > 0.05) {
-    const mx = fwdX * inF + rightX * inR;
-    const mz = fwdZ * inF + rightZ * inR;
-    const dx = mx * maxSpd * dt;
-    const dz = mz * maxSpd * dt;
-
-    if (!isBlockedTall(rexPos.x + dx, rexPos.z)) rexPos.x += dx;
-    if (!isBlockedTall(rexPos.x, rexPos.z + dz)) rexPos.z += dz;
-
-    const targetYaw = Math.atan2(-mx, -mz);
-    let diff = targetYaw - rexYaw;
+    const mx = fwdX * inF + rightX * inR, mz = fwdZ * inF + rightZ * inR;
+    if (!isBlockedTall(rexPos.x + mx * maxSpd * dt, rexPos.z)) rexPos.x += mx * maxSpd * dt;
+    if (!isBlockedTall(rexPos.x, rexPos.z + mz * maxSpd * dt)) rexPos.z += mz * maxSpd * dt;
+    let diff = Math.atan2(-mx, -mz) - rexYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     rexYaw += diff * Math.min(1, dt * 8.5);
   }
 
-  // Ground elevation (wade slightly into Grand Canal Dock water!)
   const inWat = isInWater(rexPos.x, rexPos.z);
-  const targetGroundY = inWat ? (walkData.water_y - 0.35) : (walkData.ground_y + 0.14);
-
-  rexVelY -= 32.0 * dt;
-  rexPos.y += rexVelY * dt;
-  if (rexPos.y <= targetGroundY) {
+  const targetGY = inWat ? (walkData.water_y - 0.35) : (walkData.ground_y + 0.14);
+  rexVelY -= 32.0 * dt; rexPos.y += rexVelY * dt;
+  if (rexPos.y <= targetGY) {
     if (!grounded && rexVelY < -6.5) {
-      trex.triggerSlam();
-      shakeAmount = Math.max(shakeAmount, 0.95);
-      if (inWat) {
-        audio.playSplash();
-        spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 28.0, 0.85);
-      } else {
-        audio.playSlam();
-        spawnRing(rexPos.x, targetGroundY, rexPos.z, 0xe8d9be, 26.0, 0.72);
-      }
+      trex.triggerSlam(); shakeAmount = Math.max(shakeAmount, 0.95);
+      if (inWat) { audio.playSplash(); spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 28.0, 0.85); }
+      else { audio.playSlam(); spawnRing(rexPos.x, targetGY, rexPos.z, 0xe8d9be, 26.0, 0.72); }
       if (crowd) crowd.scareRadius(rexPos, 56.0);
     }
-    rexPos.y = targetGroundY;
-    rexVelY = 0;
-    grounded = true;
+    rexPos.y = targetGY; rexVelY = 0; grounded = true;
   }
 
-  // Update articulated T-Rex + footsteps
   const stepped = trex.update(dt, rexSpeed, sprinting, grounded);
   if (stepped) {
     shakeAmount = Math.max(shakeAmount, sprinting ? 0.42 : 0.22);
-    if (inWat) {
-      audio.playSplash();
-      spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 14.0, 0.55);
-    } else {
-      audio.playStep(sprinting ? 0.95 : 0.65);
-      spawnRing(rexPos.x, targetGroundY, rexPos.z, 0xd8cbb4, sprinting ? 12.0 : 8.0, 0.45);
-    }
+    if (inWat) { audio.playSplash(); spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 14.0, 0.55); }
+    else { audio.playStep(sprinting ? 0.95 : 0.65); spawnRing(rexPos.x, targetGY, rexPos.z, 0xd8cbb4, sprinting ? 12.0 : 8.0, 0.45); }
   }
+  trex.root.position.copy(rexPos); trex.root.rotation.y = rexYaw;
 
-  trex.root.position.copy(rexPos);
-  trex.root.rotation.y = rexYaw;
-
-  // Update Dubliners, Dublin Buses & DART Train
   let startled = 0;
-  if (crowd) {
-    startled = crowd.update(dt, rexPos, trex.roarTimer > 0);
-  }
+  if (crowd) startled = crowd.update(dt, rexPos, trex.roarTimer > 0, false);
   const skinLabel = trex.skinMode === 'google' ? 'GOOGLE T-REX' : 'CHROME DINO';
-  panicChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED`;
+  statusChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED`;
 
-  // Smooth orbiting third-person camera
   const lookTarget = new THREE.Vector3(rexPos.x, rexPos.y + 10.5, rexPos.z);
   const cx = lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
   const cy = Math.max(walkData.ground_y + 2.2, lookTarget.y + Math.sin(camPitch) * camDist);
   const cz = lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-
-  // Camera shake decay
   shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
-  const sx = (Math.random() - 0.5) * shakeAmount * 1.4;
-  const sy = (Math.random() - 0.5) * shakeAmount * 1.4;
-  camera.position.lerp(new THREE.Vector3(cx + sx, cy + sy, cz), Math.min(1, dt * 11.0));
+  camera.position.lerp(new THREE.Vector3(cx + (Math.random() - 0.5) * shakeAmount * 1.4, cy + (Math.random() - 0.5) * shakeAmount * 1.4, cz), Math.min(1, dt * 11.0));
   camera.lookAt(lookTarget);
 
+  if (santaGame) santaGame.updateSnow(dt, rexPos);
   skyDome.position.copy(camera.position);
   updateShadowFollow(rexPos.x, rexPos.z);
   updateShockwaves(dt);
   drawMinimap();
 
-  // Nearest landmark
   let nearest = null, bestD = Infinity;
   for (const lm of walkData.landmarks) {
     const d = Math.hypot(rexPos.x - lm.pos[0], rexPos.z - lm.pos[2]);
@@ -733,22 +768,19 @@ function updateGame(dt) {
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
-
   if (state === 'title' && walkData) {
-    titleAngle += dt * 0.16;
-    trex.update(dt, 0, false, true);
-    if (crowd) crowd.update(dt, new THREE.Vector3(999, 0, 999), false);
-    const focus = new THREE.Vector3(rexPos.x, rexPos.y + 10.5, rexPos.z);
-    camera.position.set(
-      focus.x + Math.cos(titleAngle) * 42,
-      focus.y + 14,
-      focus.z + Math.sin(titleAngle) * 42
-    );
+    titleAngle += dt * 0.20;
+    santa.update(dt, 24, 0.12, 0);
+    if (santaGame) santaGame.updateSnow(dt, santaPos);
+    if (crowd) crowd.update(dt, santaPos, false, true);
+    const focus = new THREE.Vector3(santaPos.x, santaPos.y + 1.5, santaPos.z);
+    camera.position.set(focus.x + Math.cos(titleAngle) * 34, focus.y + 11, focus.z + Math.sin(titleAngle) * 34);
     camera.lookAt(focus);
     skyDome.position.copy(camera.position);
-    updateShadowFollow(rexPos.x, rexPos.z);
+    updateShadowFollow(santaPos.x, santaPos.z);
   } else if (state === 'playing' && walkData) {
-    updateGame(dt);
+    if (playMode === 'santa') updateSanta(dt);
+    else updateTrex(dt);
   }
   renderer.render(scene, camera);
 }

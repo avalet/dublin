@@ -1,0 +1,323 @@
+// Santa Present Delivery Game Logic: 3D Snow, Sky Beacons, Drop Reticle, Physics Presents & Confetti!
+import * as THREE from 'three';
+
+const GIFT_COLORS = [0xea4335, 0x22c55e, 0x3b82f6, 0xfacc15, 0xec4899];
+const RIBBON_COLORS = [0xfef08a, 0xffffff, 0xf4c430];
+
+export class SantaDeliveryGame {
+  constructor(scene, targets) {
+    this.scene = scene;
+    this.targets = (targets || []).map((t) => ({ ...t, delivered: false }));
+    this.group = new THREE.Group();
+    this.group.name = 'SantaGameObjects';
+    this.scene.add(this.group);
+
+    this.beacons = [];
+    this.fallingPresents = [];
+    this.confetti = [];
+    this.score = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.deliveredCount = 0;
+    this.active = false;
+    this.victoryFired = false;
+
+    this._buildSnow();
+    this._buildReticle();
+    this._buildBeacons();
+  }
+
+  _buildSnow() {
+    const count = 950;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 260;
+      pos[i * 3 + 1] = Math.random() * 140;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 260;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.95,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.snow = new THREE.Points(geo, mat);
+    this.snow.frustumCulled = false;
+    this.scene.add(this.snow);
+  }
+
+  _buildReticle() {
+    const outer = new THREE.RingGeometry(4.2, 5.4, 32);
+    outer.rotateX(-Math.PI / 2);
+    this.reticleMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    });
+    this.reticle = new THREE.Mesh(outer, this.reticleMat);
+    this.reticle.visible = false;
+    this.group.add(this.reticle);
+
+    // Subtle vertical drop guide line
+    const lineGeo = new THREE.CylinderGeometry(0.14, 0.14, 1, 6);
+    this.guideMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.25,
+      depthWrite: false,
+    });
+    this.guideLine = new THREE.Mesh(lineGeo, this.guideMat);
+    this.guideLine.visible = false;
+    this.group.add(this.guideLine);
+  }
+
+  _makePresentMesh(size = 2.0, colIdx = 0) {
+    const g = new THREE.Group();
+    const boxMat = new THREE.MeshStandardMaterial({ color: GIFT_COLORS[colIdx % GIFT_COLORS.length], roughness: 0.35 });
+    const ribMat = new THREE.MeshStandardMaterial({ color: RIBBON_COLORS[colIdx % RIBBON_COLORS.length], roughness: 0.25, metalness: 0.55 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), boxMat);
+    body.castShadow = true;
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(size + 0.08, size + 0.08, size * 0.22), ribMat);
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(size * 0.22, size + 0.08, size + 0.08), ribMat);
+    const bow = new THREE.Mesh(new THREE.TorusKnotGeometry(size * 0.22, size * 0.06, 20, 6), ribMat);
+    bow.position.y = size * 0.56;
+    g.add(body, r1, r2, bow);
+    return g;
+  }
+
+  _buildBeacons() {
+    for (let i = 0; i < this.targets.length; i++) {
+      const t = this.targets[i];
+      const g = new THREE.Group();
+      g.position.set(t.pos[0], t.pos[1], t.pos[2]);
+
+      // Tall translucent sky beacon beam (gold for landmark bonus, emerald-red for houses)
+      const beamH = t.is_landmark ? 95 : 68;
+      const beamCol = t.is_landmark ? 0xfacc15 : 0x34d399;
+      const beamGeo = new THREE.CylinderGeometry(t.is_landmark ? 2.2 : 1.35, t.is_landmark ? 4.2 : 2.8, beamH, 12, 1, true);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: beamCol,
+        transparent: true,
+        opacity: t.is_landmark ? 0.30 : 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.y = beamH * 0.5;
+      g.add(beam);
+
+      // Glowing target halo ring right above the chimney/roof
+      const ringGeo = new THREE.RingGeometry(t.is_landmark ? 6.5 : 4.5, t.is_landmark ? 8.2 : 6.0, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: beamCol,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.y = 1.6;
+      g.add(ring);
+
+      // Bobbing gift icon floating above target
+      const gift = this._makePresentMesh(t.is_landmark ? 3.2 : 2.3, i);
+      gift.position.y = 7.5;
+      g.add(gift);
+
+      // Delivered stack resting on roof (hidden until delivered!)
+      const deliveredBox = this._makePresentMesh(t.is_landmark ? 3.8 : 2.6, i + 2);
+      deliveredBox.position.y = 1.4;
+      deliveredBox.visible = false;
+      g.add(deliveredBox);
+
+      this.group.add(g);
+      this.beacons.push({ group: g, beam, ring, gift, deliveredBox, target: t, phase: i * 0.8 });
+    }
+  }
+
+  setVisible(vis) {
+    this.active = vis;
+    this.group.visible = vis;
+    this.reticle.visible = vis;
+    this.guideLine.visible = vis;
+  }
+
+  setSnowVisible(vis) {
+    this.snow.visible = vis;
+  }
+
+  reset() {
+    this.score = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.deliveredCount = 0;
+    this.victoryFired = false;
+    for (const p of this.fallingPresents) this.group.remove(p.mesh);
+    this.fallingPresents = [];
+    for (const b of this.beacons) {
+      b.target.delivered = false;
+      b.beam.visible = true;
+      b.ring.visible = true;
+      b.gift.visible = true;
+      b.deliveredBox.visible = false;
+    }
+  }
+
+  dropPresent(originPos, forwardVel) {
+    const mesh = this._makePresentMesh(2.2, Math.floor(Math.random() * GIFT_COLORS.length));
+    mesh.position.set(originPos.x, originPos.y - 1.5, originPos.z);
+    this.group.add(mesh);
+    this.fallingPresents.push({
+      mesh,
+      vx: forwardVel.x * 0.25,
+      vy: -2.0,
+      vz: forwardVel.z * 0.25,
+      rotSpeed: new THREE.Vector3(3 + Math.random() * 3, 2 + Math.random() * 3, 2),
+      life: 6.0,
+    });
+  }
+
+  _spawnConfetti(pos, count = 24) {
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.95, 0.2),
+        new THREE.MeshBasicMaterial({ color: GIFT_COLORS[i % GIFT_COLORS.length], side: THREE.DoubleSide })
+      );
+      m.position.set(pos.x, pos.y + 3.0, pos.z);
+      this.group.add(m);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 6 + Math.random() * 14;
+      this.confetti.push({
+        mesh: m,
+        vx: Math.cos(ang) * spd,
+        vy: 10 + Math.random() * 16,
+        vz: Math.sin(ang) * spd,
+        life: 1.6 + Math.random() * 0.8,
+      });
+    }
+  }
+
+  updateSnow(dt, centerPos) {
+    if (!this.snow.visible) return;
+    const arr = this.snow.geometry.attributes.position.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i + 1] -= (7.5 + (i % 5)) * dt;
+      arr[i] += Math.sin(arr[i + 1] * 0.08 + i) * 1.4 * dt;
+      if (arr[i + 1] < 0) {
+        arr[i + 1] = 135;
+        arr[i] = centerPos.x + (Math.random() - 0.5) * 260;
+        arr[i + 2] = centerPos.z + (Math.random() - 0.5) * 260;
+      } else {
+        // Wrap horizontally around player/camera
+        if (arr[i] - centerPos.x > 130) arr[i] -= 260;
+        else if (arr[i] - centerPos.x < -130) arr[i] += 260;
+        if (arr[i + 2] - centerPos.z > 130) arr[i + 2] -= 260;
+        else if (arr[i + 2] - centerPos.z < -130) arr[i + 2] += 260;
+      }
+    }
+    this.snow.geometry.attributes.position.needsUpdate = true;
+  }
+
+  update(dt, santaPos, onDelivered, onVictory) {
+    if (!this.active) return;
+
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
+
+    // Animate target beacons & check reticle lock
+    let lockedTarget = null;
+    let bestD = Infinity;
+    for (const b of this.beacons) {
+      if (b.target.delivered) continue;
+      b.phase += dt * 2.5;
+      b.gift.position.y = 7.5 + Math.sin(b.phase) * 1.4;
+      b.gift.rotation.y += dt * 1.4;
+      b.ring.rotation.z += dt * 0.8;
+      const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
+      b.ring.scale.set(pulse, pulse, 1);
+
+      const d = Math.hypot(santaPos.x - b.target.pos[0], santaPos.z - b.target.pos[2]);
+      if (d < bestD) { bestD = d; lockedTarget = b.target; }
+    }
+
+    // Projected drop reticle below Santa
+    const isLocked = lockedTarget && bestD <= 15.5;
+    const retY = isLocked ? lockedTarget.pos[1] + 0.8 : 5.1;
+    this.reticle.position.set(santaPos.x, retY, santaPos.z);
+    const col = isLocked ? 0x22c55e : 0xfacc15;
+    this.reticleMat.color.setHex(col);
+    this.guideMat.color.setHex(col);
+    const hGap = Math.max(0.5, santaPos.y - retY);
+    this.guideLine.scale.set(1, hGap, 1);
+    this.guideLine.position.set(santaPos.x, retY + hGap * 0.5, santaPos.z);
+
+    // Physics wrapped presents
+    for (let i = this.fallingPresents.length - 1; i >= 0; i--) {
+      const p = this.fallingPresents[i];
+      p.life -= dt;
+      p.vy -= 26.0 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += p.rotSpeed.x * dt;
+      p.mesh.rotation.y += p.rotSpeed.y * dt;
+
+      let hit = false;
+      for (const b of this.beacons) {
+        if (b.target.delivered) continue;
+        const dh = Math.hypot(p.mesh.position.x - b.target.pos[0], p.mesh.position.z - b.target.pos[2]);
+        if (dh <= (b.target.is_landmark ? 18.0 : 14.5) && p.mesh.position.y <= b.target.pos[1] + 6.5) {
+          hit = true;
+          b.target.delivered = true;
+          b.beam.visible = false;
+          b.ring.visible = false;
+          b.gift.visible = false;
+          b.deliveredBox.visible = true;
+          this.deliveredCount += 1;
+          this.combo += 1;
+          this.comboTimer = 14.0;
+          const pts = (b.target.is_landmark ? 250 : 100) * Math.min(4, this.combo);
+          this.score += pts;
+          this._spawnConfetti(new THREE.Vector3(...b.target.pos), b.target.is_landmark ? 36 : 22);
+          if (onDelivered) onDelivered(b.target, pts, this.combo, this.deliveredCount, this.targets.length);
+          if (this.deliveredCount >= this.targets.length && !this.victoryFired) {
+            this.victoryFired = true;
+            if (onVictory) onVictory(this.score);
+          }
+          break;
+        }
+      }
+
+      if (hit || p.life <= 0 || p.mesh.position.y <= 3.0) {
+        this.group.remove(p.mesh);
+        this.fallingPresents.splice(i, 1);
+      }
+    }
+
+    // Confetti particles
+    for (let i = this.confetti.length - 1; i >= 0; i--) {
+      const c = this.confetti[i];
+      c.life -= dt;
+      c.vy -= 22.0 * dt;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y += c.vy * dt;
+      c.mesh.position.z += c.vz * dt;
+      c.mesh.rotation.x += dt * 7;
+      c.mesh.rotation.y += dt * 9;
+      if (c.life <= 0) {
+        this.group.remove(c.mesh);
+        c.mesh.geometry.dispose();
+        c.mesh.material.dispose();
+        this.confetti.splice(i, 1);
+      }
+    }
+  }
+}
