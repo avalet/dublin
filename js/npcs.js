@@ -22,6 +22,8 @@ const DUBLIN_QUIPS = [
   'Get a selfie with it!',
   'Meet ya at the Spire!',
   'Pint in Temple Bar!',
+  'Meet ya at Fusiliers’ Arch!',
+  'Coffee in Bewley’s!',
 ];
 const SANTA_QUIPS = [
   'Look up, it’s Santa!',
@@ -35,6 +37,7 @@ const SANTA_QUIPS = [
   'Wave at Santa!',
   'Santa loves Dublin!',
   'Santa’s over Ha’penny Bridge!',
+  'Grafton St lights are class!',
 ];
 
 function makeBubbleTexture(text) {
@@ -375,8 +378,9 @@ export class DublinCrowdManager {
       { x: -340, z: -755, rx: 115, rz: 48 },  // River Liffey & Samuel Beckett Bridge
       { x: -1080, z: -855, rx: 145, rz: 55 }, // The Custom House, CHQ & Loopline Bridge!
       { x: -1720, z: -720, rx: 165, rz: 95 }, // Ha'penny Bridge, O'Connell Bridge, Temple Bar & The Spire!
+      { x: -1520, z: 165, rx: 145, rz: 105 }, // St Stephen's Green Lake, Fusiliers' Arch & Grafton Street!
     ];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 36; i++) {
       const c = centers[Math.floor(i / 6) % centers.length];
       const g = new THREE.Group();
       const body = new THREE.Mesh(bodyGeo, bodyMat);
@@ -414,8 +418,18 @@ export class DublinCrowdManager {
     const headGeo = new THREE.SphereGeometry(0.21, 8, 6);
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
     const limbGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
+    const lanGeo = new THREE.BoxGeometry(0.14, 0.22, 0.27);
 
-    const count = 150;
+    // Shared PBR material pools (saves 500+ duplicate shader/material allocations with zero visual change!)
+    const coatMats = COAT_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78 }));
+    const skinMats = SKIN_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65 }));
+    const legMats = [
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 }),
+    ];
+    const lanMats = [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+
+    const count = 180;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -424,18 +438,9 @@ export class DublinCrowdManager {
       const pos = samplePolyline(pts, t);
 
       const g = new THREE.Group();
-      const coatMat = new THREE.MeshStandardMaterial({
-        color: COAT_COLORS[i % COAT_COLORS.length],
-        roughness: 0.78,
-      });
-      const skinMat = new THREE.MeshStandardMaterial({
-        color: SKIN_COLORS[i % SKIN_COLORS.length],
-        roughness: 0.65,
-      });
-      const legMat = new THREE.MeshStandardMaterial({
-        color: (i % 3 === 0) ? 0x1e293b : 0x334155,
-        roughness: 0.85,
-      });
+      const coatMat = coatMats[i % coatMats.length];
+      const skinMat = skinMats[i % skinMats.length];
+      const legMat = legMats[i % 3 === 0 ? 0 : 1];
 
       const torso = new THREE.Mesh(torsoGeo, coatMat);
       torso.position.y = 1.05;
@@ -454,10 +459,7 @@ export class DublinCrowdManager {
 
       // Tiny Google lanyard badge on ~35% of Dubliners!
       if (i % 3 === 0) {
-        const lan = new THREE.Mesh(
-          new THREE.BoxGeometry(0.14, 0.22, 0.27),
-          new THREE.MeshBasicMaterial({ color: [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853][i % 4] })
-        );
+        const lan = new THREE.Mesh(lanGeo, lanMats[i % 4]);
         lan.position.set(0, 1.12, 0);
         g.add(lan);
       }
@@ -503,8 +505,9 @@ export class DublinCrowdManager {
       '1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS',
       'G2  LIFFEY QUAYS', 'C3  CUSTOM HOUSE', '14  TARA STREET',
       '46A  O\'CONNELL ST', '27  COLLEGE GREEN',
+      '11  STEPHEN\'S GREEN', '145  DAWSON ST',
     ];
-    for (let i = 0; i < bPaths.length && i < 9; i++) {
+    for (let i = 0; i < bPaths.length && i < 11; i++) {
       const pts = bPaths[i];
       if (pts.length < 2) continue;
       const mesh = createDublinBus(routes[i % routes.length]);
@@ -580,11 +583,27 @@ export class DublinCrowdManager {
   update(dt, actorPos, roarActive, isSantaMode = false) {
     let reactedCount = 0;
 
-    // 1. Pedestrians
+    // 1. Pedestrians (GTA-style distance visibility culling beyond 255m -> saves ~1000 offscreen draw calls!)
     for (const n of this.npcs) {
       const dx = n.group.position.x - actorPos.x;
       const dz = n.group.position.z - actorPos.z;
       const d = Math.hypot(dx, dz);
+
+      if (d > 255.0) {
+        n.group.visible = false;
+        n.t += (n.baseSpeed / n.pathLen) * n.dir * dt;
+        if (n.t > 1) { n.t = 1; n.dir = -1; }
+        else if (n.t < 0) { n.t = 0; n.dir = 1; }
+        const sFar = samplePolyline(n.pathPts, n.t);
+        n.group.position.x = sFar.x + sFar.tz * n.sideOff;
+        n.group.position.z = sFar.z - sFar.tx * n.sideOff;
+        if (n.bubbleTimer > 0) {
+          n.bubbleTimer -= dt;
+          if (n.bubbleTimer <= 0) { n.bubble.visible = false; this.activeBubbles = Math.max(0, this.activeBubbles - 1); }
+        }
+        continue;
+      }
+      n.group.visible = true;
 
       if (isSantaMode) {
         if (d < 55) n.cheerTimer = Math.max(n.cheerTimer || 0, 2.0);
@@ -681,7 +700,7 @@ export class DublinCrowdManager {
       }
     }
 
-    // 2. Dublin Double-Decker Buses (brake politely if T-Rex is in the way!)
+    // 2. Dublin Double-Decker Buses (brake politely if T-Rex is in the way; distance-culled >540m!)
     for (const b of this.buses) {
       const distActor = Math.hypot(b.mesh.position.x - actorPos.x, b.mesh.position.z - actorPos.z);
       if (isSantaMode || distActor > 20.0) {
@@ -692,6 +711,7 @@ export class DublinCrowdManager {
       const s = samplePolyline(b.pts, b.t);
       b.mesh.position.set(s.x, this.groundY + 0.04, s.z);
       b.mesh.rotation.y = Math.atan2(-s.tx * b.dir, -s.tz * b.dir);
+      b.mesh.visible = distActor < 540.0;
     }
 
     // 3. Elevated DART Train crossing Barrow Street viaduct
@@ -767,12 +787,15 @@ export class DublinCrowdManager {
       this.liffeyBoat.rotation.y = Math.atan2(-bs.tx * this.boatDir, -bs.tz * this.boatDir);
     }
 
-    // 4. Gliding Dublin Seagulls soaring over Grand Canal Dock & Square
+    // 4. Gliding Dublin Seagulls soaring over Grand Canal Dock, River Liffey & St Stephen's Green
     for (const sg of this.seagulls) {
       sg.angle += sg.speed * dt;
-      sg.flapPhase += dt * 4.8;
       const nx = sg.cx + Math.cos(sg.angle) * sg.rx;
       const nz = sg.cz + Math.sin(sg.angle) * sg.rz;
+      const dSg = Math.hypot(nx - actorPos.x, nz - actorPos.z);
+      sg.group.visible = dSg < 520.0;
+      if (!sg.group.visible) continue;
+      sg.flapPhase += dt * 4.8;
       const ny = sg.baseY + Math.sin(sg.angle * 2.0) * 2.8;
       const vx = -Math.sin(sg.angle) * sg.rx * sg.speed;
       const vz = Math.cos(sg.angle) * sg.rz * sg.speed;

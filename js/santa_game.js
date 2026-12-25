@@ -23,10 +23,22 @@ export class SantaDeliveryGame {
     this.active = false;
     this.victoryFired = false;
 
+    this._initSharedPresentAssets();
     this._buildSnow();
     this._buildReticle();
     this._buildBeacons();
     this._buildChimneySmoke();
+  }
+
+  _initSharedPresentAssets() {
+    this._boxMats = GIFT_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35 }));
+    this._ribMats = RIBBON_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.55 }));
+    this._unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    this._unitRib1Geo = new THREE.BoxGeometry(1.04, 1.04, 0.22);
+    this._unitRib2Geo = new THREE.BoxGeometry(0.22, 1.04, 1.04);
+    this._unitBowGeo = new THREE.TorusKnotGeometry(0.22, 0.06, 16, 5);
+    this._confettiGeo = new THREE.BoxGeometry(0.95, 0.95, 0.2);
+    this._confettiMats = GIFT_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
   }
 
   _buildChimneySmoke() {
@@ -106,59 +118,45 @@ export class SantaDeliveryGame {
 
   _makePresentMesh(size = 2.0, colIdx = 0) {
     const g = new THREE.Group();
-    const boxMat = new THREE.MeshStandardMaterial({ color: GIFT_COLORS[colIdx % GIFT_COLORS.length], roughness: 0.35 });
-    const ribMat = new THREE.MeshStandardMaterial({ color: RIBBON_COLORS[colIdx % RIBBON_COLORS.length], roughness: 0.25, metalness: 0.55 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), boxMat);
-    body.castShadow = true;
-    const r1 = new THREE.Mesh(new THREE.BoxGeometry(size + 0.08, size + 0.08, size * 0.22), ribMat);
-    const r2 = new THREE.Mesh(new THREE.BoxGeometry(size * 0.22, size + 0.08, size + 0.08), ribMat);
-    const bow = new THREE.Mesh(new THREE.TorusKnotGeometry(size * 0.22, size * 0.06, 20, 6), ribMat);
-    bow.position.y = size * 0.56;
+    const boxMat = this._boxMats[colIdx % this._boxMats.length];
+    const ribMat = this._ribMats[colIdx % this._ribMats.length];
+    const body = new THREE.Mesh(this._unitBoxGeo, boxMat);
+    const r1 = new THREE.Mesh(this._unitRib1Geo, ribMat);
+    const r2 = new THREE.Mesh(this._unitRib2Geo, ribMat);
+    const bow = new THREE.Mesh(this._unitBowGeo, ribMat);
+    bow.position.y = 0.56;
     g.add(body, r1, r2, bow);
+    g.scale.setScalar(size);
     return g;
   }
 
   _buildBeacons() {
+    const lmBeamGeo = new THREE.CylinderGeometry(2.2, 4.2, 95, 10, 1, true);
+    const hsBeamGeo = new THREE.CylinderGeometry(1.35, 2.8, 68, 10, 1, true);
+    const lmRingGeo = new THREE.RingGeometry(6.5, 8.2, 20); lmRingGeo.rotateX(-Math.PI / 2);
+    const hsRingGeo = new THREE.RingGeometry(4.5, 6.0, 20); hsRingGeo.rotateX(-Math.PI / 2);
+    const lmBeamMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false });
+    const hsBeamMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+    const lmRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false });
+    const hsRingMat = new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false });
+
     for (let i = 0; i < this.targets.length; i++) {
       const t = this.targets[i];
       const g = new THREE.Group();
       g.position.set(t.pos[0], t.pos[1], t.pos[2]);
 
-      // Tall translucent sky beacon beam (gold for landmark bonus, emerald-red for houses)
-      const beamH = t.is_landmark ? 95 : 68;
-      const beamCol = t.is_landmark ? 0xfacc15 : 0x34d399;
-      const beamGeo = new THREE.CylinderGeometry(t.is_landmark ? 2.2 : 1.35, t.is_landmark ? 4.2 : 2.8, beamH, 12, 1, true);
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: beamCol,
-        transparent: true,
-        opacity: t.is_landmark ? 0.30 : 0.22,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.y = beamH * 0.5;
+      const beam = new THREE.Mesh(t.is_landmark ? lmBeamGeo : hsBeamGeo, t.is_landmark ? lmBeamMat : hsBeamMat);
+      beam.position.y = (t.is_landmark ? 95 : 68) * 0.5;
       g.add(beam);
 
-      // Glowing target halo ring right above the chimney/roof
-      const ringGeo = new THREE.RingGeometry(t.is_landmark ? 6.5 : 4.5, t.is_landmark ? 8.2 : 6.0, 24);
-      ringGeo.rotateX(-Math.PI / 2);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: beamCol,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-      });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
+      const ring = new THREE.Mesh(t.is_landmark ? lmRingGeo : hsRingGeo, t.is_landmark ? lmRingMat : hsRingMat);
       ring.position.y = 1.6;
       g.add(ring);
 
-      // Bobbing gift icon floating above target
       const gift = this._makePresentMesh(t.is_landmark ? 3.2 : 2.3, i);
       gift.position.y = 7.5;
       g.add(gift);
 
-      // Delivered stack resting on roof (hidden until delivered!)
       const deliveredBox = this._makePresentMesh(t.is_landmark ? 3.8 : 2.6, i + 2);
       deliveredBox.position.y = 1.4;
       deliveredBox.visible = false;
@@ -213,10 +211,7 @@ export class SantaDeliveryGame {
 
   _spawnConfetti(pos, count = 24) {
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.95, 0.2),
-        new THREE.MeshBasicMaterial({ color: GIFT_COLORS[i % GIFT_COLORS.length], side: THREE.DoubleSide })
-      );
+      const m = new THREE.Mesh(this._confettiGeo, this._confettiMats[i % this._confettiMats.length]);
       m.position.set(pos.x, pos.y + 3.0, pos.z);
       this.group.add(m);
       const ang = Math.random() * Math.PI * 2;
@@ -260,19 +255,27 @@ export class SantaDeliveryGame {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
-    // Animate target beacons & check reticle lock
+    // Animate target beacons & distance-cull fine beacon gift boxes beyond 520m (sky beams stay visible out to 1300m!)
     let lockedTarget = null;
     let bestD = Infinity;
     for (const b of this.beacons) {
-      if (b.target.delivered) continue;
-      b.phase += dt * 2.5;
-      b.gift.position.y = 7.5 + Math.sin(b.phase) * 1.4;
-      b.gift.rotation.y += dt * 1.4;
-      b.ring.rotation.z += dt * 0.8;
-      const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
-      b.ring.scale.set(pulse, pulse, 1);
-
       const d = Math.hypot(santaPos.x - b.target.pos[0], santaPos.z - b.target.pos[2]);
+      if (b.target.delivered) {
+        b.deliveredBox.visible = d < 420.0;
+        continue;
+      }
+      b.beam.visible = d < 1300.0;
+      const near = d < 520.0;
+      b.gift.visible = near;
+      b.ring.visible = near;
+      if (near) {
+        b.phase += dt * 2.5;
+        b.gift.position.y = 7.5 + Math.sin(b.phase) * 1.4;
+        b.gift.rotation.y += dt * 1.4;
+        b.ring.rotation.z += dt * 0.8;
+        const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
+        b.ring.scale.set(pulse, pulse, 1);
+      }
       if (d < bestD) { bestD = d; lockedTarget = b.target; }
     }
 
@@ -342,15 +345,14 @@ export class SantaDeliveryGame {
       c.mesh.rotation.y += dt * 9;
       if (c.life <= 0) {
         this.group.remove(c.mesh);
-        c.mesh.geometry.dispose();
-        c.mesh.material.dispose();
         this.confetti.splice(i, 1);
       }
     }
 
-    // Cozy rising chimney smoke puffs from undelivered Dublin terraced houses
+    // Cozy rising chimney smoke puffs from undelivered Dublin terraced houses (distance-culled >340m!)
     for (const s of this.smokePuffs) {
-      if (s.target.delivered) {
+      const dSm = Math.hypot(santaPos.x - s.target.pos[0], santaPos.z - s.target.pos[2]);
+      if (s.target.delivered || dSm > 340.0) {
         s.mesh.visible = false;
         continue;
       }
