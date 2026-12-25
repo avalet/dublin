@@ -129,68 +129,137 @@ function polylineLength(pts) {
 }
 
 // ---------------------------------------------------------------------------
-// Dublin Double-Decker Bus Mesh
+// Shared Vehicle Geometries & Materials + Dublin Double-Decker Bus (TFI Green & Classic)
 // ---------------------------------------------------------------------------
-function createDublinBus(routeText = '1  RINGSEND') {
-  const g = new THREE.Group();
-  const yellow = new THREE.MeshStandardMaterial({ color: 0xf4c41c, roughness: 0.35, metalness: 0.15 });
-  const navy = new THREE.MeshStandardMaterial({ color: 0x0b3a66, roughness: 0.38, metalness: 0.18 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x162633, roughness: 0.08, metalness: 0.45 });
-  const tyre = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.88 });
-  const head = new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffe9a0, emissiveIntensity: 1.4 });
-  const tail = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xc21e1e, emissiveIntensity: 1.2 });
+let _vehAssets = null;
+function getVehAssets() {
+  if (_vehAssets) return _vehAssets;
+  const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 10);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const carWheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8);
+  carWheelGeo.rotateZ(Math.PI / 2);
+  _vehAssets = {
+    busLowGeo: new THREE.BoxGeometry(2.55, 2.05, 10.6),
+    busBandGeo: new THREE.BoxGeometry(2.58, 0.56, 10.64),
+    busHiGeo: new THREE.BoxGeometry(2.55, 1.85, 10.5),
+    busStripeGeo: new THREE.BoxGeometry(2.60, 0.24, 10.66),
+    busWinLowGeo: new THREE.BoxGeometry(2.60, 0.92, 9.6),
+    busWinHiGeo: new THREE.BoxGeometry(2.60, 0.95, 9.6),
+    busFrontGeo: new THREE.BoxGeometry(2.28, 2.8, 0.12),
+    busHlGeo: new THREE.BoxGeometry(0.38, 0.22, 0.10),
+    busTlGeo: new THREE.BoxGeometry(0.34, 0.28, 0.10),
+    busSignGeo: new THREE.PlaneGeometry(1.75, 0.34),
+    busWheelGeo: wheelGeo,
+    carBodyGeo: new THREE.BoxGeometry(1.82, 0.78, 4.35),
+    carCabGeo: new THREE.BoxGeometry(1.56, 0.58, 2.25),
+    carHlGeo: new THREE.BoxGeometry(0.30, 0.16, 0.08),
+    carTlGeo: new THREE.BoxGeometry(0.28, 0.16, 0.08),
+    carTaxiGeo: new THREE.BoxGeometry(0.68, 0.20, 0.28),
+    carWheelGeo,
+    yellow: new THREE.MeshStandardMaterial({ color: 0xf4c41c, roughness: 0.34, metalness: 0.15 }),
+    tfiGreen: new THREE.MeshStandardMaterial({ color: 0x008b45, roughness: 0.32, metalness: 0.18 }),
+    tfiLime: new THREE.MeshStandardMaterial({ color: 0x76c828, roughness: 0.32, metalness: 0.14 }),
+    navy: new THREE.MeshStandardMaterial({ color: 0x0b3a66, roughness: 0.38, metalness: 0.18 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x162633, roughness: 0.08, metalness: 0.45 }),
+    tyre: new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.88 }),
+    head: new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffe9a0, emissiveIntensity: 1.5 }),
+    tail: new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xc21e1e, emissiveIntensity: 1.3 }),
+    taxiSign: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.8 }),
+    carPaints: [0xcbd5e1, 0x1e3a5f, 0x7f1d1d, 0xf1f5f9, 0x1f2937, 0x14532d, 0x374151, 0x0f172a].map(
+      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.28, metalness: 0.52 })
+    ),
+  };
+  return _vehAssets;
+}
 
-  // Lower deck (yellow), upper deck (blue stripe + yellow roof)
-  const bodyLow = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.05, 10.6), yellow);
+function createDublinBus(routeText = '1  RINGSEND', isGreenTFI = true) {
+  const g = new THREE.Group();
+  const A = getVehAssets();
+
+  // Iconic TFI Emerald-Green & Yellow Double-Decker Dublin Bus (or Classic Blue/Yellow!)
+  const bodyLow = new THREE.Mesh(A.busLowGeo, isGreenTFI ? A.tfiGreen : A.yellow);
   bodyLow.position.set(0, 1.45, 0);
   bodyLow.castShadow = true;
-  const band = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.55, 10.64), navy);
+  const band = new THREE.Mesh(A.busBandGeo, isGreenTFI ? A.yellow : A.navy);
   band.position.set(0, 2.48, 0);
-  const bodyHi = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.85, 10.5), yellow);
+  const bodyHi = new THREE.Mesh(A.busHiGeo, isGreenTFI ? A.tfiGreen : A.yellow);
   bodyHi.position.set(0, 3.65, 0);
   bodyHi.castShadow = true;
+  if (isGreenTFI) {
+    const limeAccent = new THREE.Mesh(A.busStripeGeo, A.tfiLime);
+    limeAccent.position.set(0, 2.86, 0);
+    const yellowRoof = new THREE.Mesh(A.busStripeGeo, A.yellow);
+    yellowRoof.position.set(0, 4.52, 0);
+    g.add(limeAccent, yellowRoof);
+  }
 
-  // Tinted panoramic windows
-  const winLow = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.92, 9.6), glass);
+  const winLow = new THREE.Mesh(A.busWinLowGeo, A.glass);
   winLow.position.set(0, 1.78, 0);
-  const winHi = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.95, 9.6), glass);
+  const winHi = new THREE.Mesh(A.busWinHiGeo, A.glass);
   winHi.position.set(0, 3.62, 0);
-  const frontW = new THREE.Mesh(new THREE.BoxGeometry(2.28, 2.8, 0.12), glass);
+  const frontW = new THREE.Mesh(A.busFrontGeo, A.glass);
   frontW.position.set(0, 2.65, -5.30);
 
-  // Wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
   for (const wx of [-1.22, 1.22]) {
     for (const wz of [-3.3, 3.1]) {
-      const w = new THREE.Mesh(wheelGeo, tyre);
+      const w = new THREE.Mesh(A.busWheelGeo, A.tyre);
       w.position.set(wx, 0.52, wz);
       g.add(w);
     }
   }
-  // Headlights & taillights (bus faces -Z)
   for (const hx of [-0.9, 0.9]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), head);
+    const hl = new THREE.Mesh(A.busHlGeo, A.head);
     hl.position.set(hx, 0.95, -5.34);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.1), tail);
+    const tl = new THREE.Mesh(A.busTlGeo, A.tail);
     tl.position.set(hx, 1.05, 5.34);
     g.add(hl, tl);
   }
   g.add(bodyLow, band, bodyHi, winLow, winHi, frontW);
 
-  // Route sign canvas
   const sc = document.createElement('canvas');
   sc.width = 256; sc.height = 48;
   const sctx = sc.getContext('2d');
-  sctx.fillStyle = '#111'; sctx.fillRect(0, 0, 256, 48);
-  sctx.fillStyle = '#facc15'; sctx.font = 'bold 26px monospace'; sctx.textAlign = 'center';
+  sctx.fillStyle = '#0d1117'; sctx.fillRect(0, 0, 256, 48);
+  sctx.fillStyle = isGreenTFI ? '#fef08a' : '#facc15';
+  sctx.font = 'bold 24px monospace'; sctx.textAlign = 'center';
   sctx.fillText(routeText, 128, 32);
   const stex = new THREE.CanvasTexture(sc);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.34), new THREE.MeshBasicMaterial({ map: stex }));
+  const sign = new THREE.Mesh(A.busSignGeo, new THREE.MeshBasicMaterial({ map: stex }));
   sign.position.set(0, 2.55, -5.36);
   sign.rotation.y = Math.PI;
   g.add(sign);
 
+  return g;
+}
+
+function createTrafficCar(paintIdx = 0, isTaxi = false) {
+  const g = new THREE.Group();
+  const A = getVehAssets();
+  const paint = isTaxi ? A.carPaints[paintIdx % 2 === 0 ? 3 : 7] : A.carPaints[paintIdx % A.carPaints.length];
+  const body = new THREE.Mesh(A.carBodyGeo, paint);
+  body.position.set(0, 0.66, 0);
+  const cab = new THREE.Mesh(A.carCabGeo, A.glass);
+  cab.position.set(0, 1.28, 0.22);
+  g.add(body, cab);
+  if (isTaxi) {
+    const tSign = new THREE.Mesh(A.carTaxiGeo, A.taxiSign);
+    tSign.position.set(0, 1.66, 0.15);
+    g.add(tSign);
+  }
+  for (const wx of [-0.88, 0.88]) {
+    for (const wz of [-1.32, 1.32]) {
+      const w = new THREE.Mesh(A.carWheelGeo, A.tyre);
+      w.position.set(wx, 0.32, wz);
+      g.add(w);
+    }
+  }
+  for (const hx of [-0.62, 0.62]) {
+    const hl = new THREE.Mesh(A.carHlGeo, A.head);
+    hl.position.set(hx, 0.68, -2.20);
+    const tl = new THREE.Mesh(A.carTlGeo, A.tail);
+    tl.position.set(hx, 0.72, 2.20);
+    g.add(hl, tl);
+  }
   return g;
 }
 
@@ -305,13 +374,15 @@ function createLiffeyBoat() {
 // Crowd, Bus, Luas Tram, Liffey Boat & DART Manager
 // ---------------------------------------------------------------------------
 export class DublinCrowdManager {
-  constructor(scene, walkData) {
+  constructor(scene, walkData, physics = null) {
     this.scene = scene;
     this.walkData = walkData;
+    this.physics = physics;
     this.groundY = walkData.ground_y || 4.68;
     this.waterY = walkData.water_y || 2.40;
     this.npcs = [];
     this.buses = [];
+    this.cars = [];
     this.seagulls = [];
     this.dart = null;
     this.dartT = 0.25;
@@ -338,6 +409,7 @@ export class DublinCrowdManager {
 
     this._initNPCs();
     this._initBuses();
+    this._initTrafficCars();
     this._initDart();
     this._initLuas();
     this._initLiffeyBoat();
@@ -433,13 +505,27 @@ export class DublinCrowdManager {
     ];
     const lanMats = [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853].map((c) => new THREE.MeshBasicMaterial({ color: c }));
 
-    const count = 210;
+    const count = 420;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
       const len = polylineLength(pts);
-      const t = Math.random();
-      const pos = samplePolyline(pts, t);
+      let t = Math.random();
+      let pos = samplePolyline(pts, t);
+      let offSide = (Math.random() - 0.5) * 3.0;
+      if (this.physics) {
+        let sx = pos.x + pos.tz * offSide;
+        let sz = pos.z - pos.tx * offSide;
+        if (this.physics.isOnWaterNotBridge(sx, sz)) {
+          offSide = 0;
+          sx = pos.x; sz = pos.z;
+          for (let tries = 0; tries < 8 && this.physics.isOnWaterNotBridge(sx, sz); tries++) {
+            t = (t + 0.12) % 1.0;
+            pos = samplePolyline(pts, t);
+            sx = pos.x; sz = pos.z;
+          }
+        }
+      }
 
       const g = new THREE.Group();
       const coatMat = coatMats[i % coatMats.length];
@@ -469,8 +555,10 @@ export class DublinCrowdManager {
       }
 
       g.add(torso, head, lArm, rArm, lLeg, rLeg);
-      const offSide = (Math.random() - 0.5) * 3.0;
-      g.position.set(pos.x + pos.tz * offSide, this.groundY + 0.08, pos.z - pos.tx * offSide);
+      const spawnX = pos.x + pos.tz * offSide;
+      const spawnZ = pos.z - pos.tx * offSide;
+      const spawnY = this.physics ? this.physics.getSurfaceY(spawnX, spawnZ, false) : (this.groundY + 0.08);
+      g.position.set(spawnX, spawnY, spawnZ);
       this.scene.add(g);
 
       // Lazy speech bubble sprite
@@ -506,24 +594,58 @@ export class DublinCrowdManager {
   _initBuses() {
     const bPaths = this.walkData.bus_paths || [];
     const routes = [
-      '1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS',
-      'G2  LIFFEY QUAYS', 'C3  CUSTOM HOUSE', '14  TARA STREET',
-      '46A  O\'CONNELL ST', '27  COLLEGE GREEN',
-      '11  STEPHEN\'S GREEN', '145  DAWSON ST',
-      '15  CAMDEN / RATHMINES', '14  CHARLEMONT',
+      'G1  RED COW', 'G2  LIFFEY QUAYS', '39A  BAGGOT ST', '46A  MERRION SQ',
+      '15  RATHMINES', '14  DUNDRUM', '16  CAMDEN ST', '11  STEPHEN\'S GREEN',
+      'C3  CUSTOM HOUSE', '27  COLLEGE GREEN', '145  DAWSON ST', '1  RINGSEND',
+      '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS', '7  MOUNT STREET',
+      '4  O\'CONNELL ST', '38  MERRION ROW', '15B  PORTOBELLO', 'C2  PEARSE ST',
+      '65  BLESSINGTON', 'E1  BAGGOT BRIDGE', '37  DAME ST', '13  QUAYS',
     ];
-    for (let i = 0; i < bPaths.length && i < 13; i++) {
-      const pts = bPaths[i];
-      if (pts.length < 2) continue;
-      const mesh = createDublinBus(routes[i % routes.length]);
+    if (bPaths.length === 0) return;
+    // Spawn 24 Double-Decker Dublin Buses (16 iconic TFI Emerald-Green + 8 classic yellow/navy!)
+    const totalBuses = Math.min(24, Math.max(bPaths.length, 22));
+    for (let i = 0; i < totalBuses; i++) {
+      const pts = bPaths[i % bPaths.length];
+      if (!pts || pts.length < 2) continue;
+      const isGreenTFI = (i % 3 !== 2);
+      const mesh = createDublinBus(routes[i % routes.length], isGreenTFI);
       this.scene.add(mesh);
+      const t0 = ((i * 0.37) + (Math.floor(i / bPaths.length) * 0.48)) % 0.92 + 0.04;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const laneOff = -1.75 * dir;
+      const s = samplePolyline(pts, t0);
+      const bx = s.x + s.tz * laneOff;
+      const bz = s.z - s.tx * laneOff;
+      const by = this.physics ? this.physics.getSurfaceY(bx, bz, false) + 0.04 : this.groundY + 0.04;
+      mesh.position.set(bx, by, bz);
       this.buses.push({
-        mesh,
-        pts,
-        len: polylineLength(pts),
-        t: i * 0.35 + 0.1,
-        dir: i % 2 === 0 ? 1 : -1,
-        speed: 9.5 + i * 1.2,
+        mesh, pts, len: polylineLength(pts), t: t0, dir, laneOff,
+        speed: 8.8 + (i % 6) * 1.1,
+      });
+    }
+  }
+
+  _initTrafficCars() {
+    const cPaths = this.walkData.car_paths || this.walkData.bus_paths || [];
+    if (cPaths.length === 0) return;
+    const totalCars = 76;
+    for (let i = 0; i < totalCars; i++) {
+      const pts = cPaths[i % cPaths.length];
+      if (!pts || pts.length < 2) continue;
+      const isTaxi = (i % 5 === 0);
+      const mesh = createTrafficCar(i, isTaxi);
+      this.scene.add(mesh);
+      const t0 = ((i * 0.193) + Math.random() * 0.08) % 0.92 + 0.04;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const laneOff = -1.85 * dir;
+      const s = samplePolyline(pts, t0);
+      const cx = s.x + s.tz * laneOff;
+      const cz = s.z - s.tx * laneOff;
+      const cy = this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.04 : this.groundY + 0.04;
+      mesh.position.set(cx, cy, cz);
+      this.cars.push({
+        mesh, pts, len: polylineLength(pts), t: t0, dir, laneOff,
+        speed: 10.5 + (i % 7) * 1.35,
       });
     }
   }
@@ -588,20 +710,24 @@ export class DublinCrowdManager {
   update(dt, actorPos, roarActive, isSantaMode = false) {
     let reactedCount = 0;
 
-    // 1. Pedestrians (GTA-style distance visibility culling beyond 255m -> saves ~1000 offscreen draw calls!)
+    // 1. Pedestrians (420 water-safe Dubliners, bridge-elevated & distance-culled beyond 240m!)
     for (const n of this.npcs) {
       const dx = n.group.position.x - actorPos.x;
       const dz = n.group.position.z - actorPos.z;
       const d = Math.hypot(dx, dz);
 
-      if (d > 255.0) {
+      if (d > 240.0) {
         n.group.visible = false;
         n.t += (n.baseSpeed / n.pathLen) * n.dir * dt;
         if (n.t > 1) { n.t = 1; n.dir = -1; }
         else if (n.t < 0) { n.t = 0; n.dir = 1; }
         const sFar = samplePolyline(n.pathPts, n.t);
-        n.group.position.x = sFar.x + sFar.tz * n.sideOff;
-        n.group.position.z = sFar.z - sFar.tx * n.sideOff;
+        let fx = sFar.x + sFar.tz * n.sideOff;
+        let fz = sFar.z - sFar.tx * n.sideOff;
+        if (this.physics && this.physics.isOnWaterNotBridge(fx, fz)) { fx = sFar.x; fz = sFar.z; }
+        n.group.position.x = fx;
+        n.group.position.z = fz;
+        n.group.position.y = this.physics ? this.physics.getSurfaceY(fx, fz, false) : this.groundY;
         if (n.bubbleTimer > 0) {
           n.bubbleTimer -= dt;
           if (n.bubbleTimer <= 0) { n.bubble.visible = false; this.activeBubbles = Math.max(0, this.activeBubbles - 1); }
@@ -622,7 +748,6 @@ export class DublinCrowdManager {
             n.bubbleTimer = 2.8;
             this.activeBubbles += 1;
           }
-          // Stop & wave cheerfully up at Santa!
           n.group.rotation.y = Math.atan2(-dx, -dz);
           n.phase += dt * 10.0;
           n.lArm.rotation.x = -2.8 + Math.sin(n.phase) * 0.32;
@@ -633,8 +758,16 @@ export class DublinCrowdManager {
           if (n.t > 1) { n.t = 1; n.dir = -1; }
           else if (n.t < 0) { n.t = 0; n.dir = 1; }
           const s = samplePolyline(n.pathPts, n.t);
-          n.group.position.x += ((s.x + s.tz * n.sideOff) - n.group.position.x) * Math.min(1, dt * 1.8);
-          n.group.position.z += ((s.z - s.tx * n.sideOff) - n.group.position.z) * Math.min(1, dt * 1.8);
+          let tx = s.x + s.tz * n.sideOff;
+          let tz = s.z - s.tx * n.sideOff;
+          if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
+          const nx = n.group.position.x + (tx - n.group.position.x) * Math.min(1, dt * 2.2);
+          const nz = n.group.position.z + (tz - n.group.position.z) * Math.min(1, dt * 2.2);
+          if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) {
+            n.group.position.x = nx;
+            n.group.position.z = nz;
+          }
+          n.group.position.y = this.physics ? this.physics.getSurfaceY(n.group.position.x, n.group.position.z, false) : this.groundY;
           n.group.rotation.y = Math.atan2(-s.tx * n.dir, -s.tz * n.dir);
           n.phase += dt * 6.5;
           n.lLeg.rotation.x = Math.sin(n.phase) * 0.45;
@@ -677,13 +810,31 @@ export class DublinCrowdManager {
         reactedCount += 1;
         const spd = 6.2;
         const b = this.walkData.bounds;
-        n.group.position.x = Math.max(b.x_min + 6, Math.min(b.x_max - 6, n.group.position.x + n.fleeX * spd * dt));
-        n.group.position.z = Math.max(b.z_min + 6, Math.min(b.z_max - 6, n.group.position.z + n.fleeZ * spd * dt));
+        const candX = Math.max(b.x_min + 6, Math.min(b.x_max - 6, n.group.position.x + n.fleeX * spd * dt));
+        const candZ = Math.max(b.z_min + 6, Math.min(b.z_max - 6, n.group.position.z + n.fleeZ * spd * dt));
+        const blocked = this.physics && (
+          this.physics.isOnWaterNotBridge(candX, candZ) ||
+          this.physics.isPointInsideBuilding(candX, this.groundY + 1.0, candZ, 0.45)
+        );
+        if (!blocked) {
+          n.group.position.x = candX;
+          n.group.position.z = candZ;
+        } else {
+          const tx = -n.fleeZ, tz = n.fleeX;
+          const altX = n.group.position.x + tx * spd * dt;
+          const altZ = n.group.position.z + tz * spd * dt;
+          if (!this.physics || !this.physics.isOnWaterNotBridge(altX, altZ)) {
+            n.fleeX = tx; n.fleeZ = tz;
+            n.group.position.x = altX; n.group.position.z = altZ;
+          } else {
+            n.fleeX = -n.fleeX; n.fleeZ = -n.fleeZ;
+          }
+        }
+        n.group.position.y = this.physics ? this.physics.getSurfaceY(n.group.position.x, n.group.position.z, false) : this.groundY;
         n.group.rotation.y = Math.atan2(-n.fleeX, -n.fleeZ);
         n.phase += dt * 16.5;
         n.lLeg.rotation.x = Math.sin(n.phase) * 0.85;
         n.rLeg.rotation.x = -Math.sin(n.phase) * 0.85;
-        // Hands thrown up in classic Dublin panic!
         n.lArm.rotation.x = -2.6 + Math.sin(n.phase * 1.3) * 0.35;
         n.rArm.rotation.x = -2.6 - Math.sin(n.phase * 1.3) * 0.35;
       } else {
@@ -691,11 +842,16 @@ export class DublinCrowdManager {
         if (n.t > 1) { n.t = 1; n.dir = -1; }
         else if (n.t < 0) { n.t = 0; n.dir = 1; }
         const s = samplePolyline(n.pathPts, n.t);
-        const tx = s.x + s.tz * n.sideOff;
-        const tz = s.z - s.tx * n.sideOff;
-        // Smooth blend back onto sidewalk path after panic
-        n.group.position.x += (tx - n.group.position.x) * Math.min(1, dt * 1.8);
-        n.group.position.z += (tz - n.group.position.z) * Math.min(1, dt * 1.8);
+        let tx = s.x + s.tz * n.sideOff;
+        let tz = s.z - s.tx * n.sideOff;
+        if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
+        const nx = n.group.position.x + (tx - n.group.position.x) * Math.min(1, dt * 2.2);
+        const nz = n.group.position.z + (tz - n.group.position.z) * Math.min(1, dt * 2.2);
+        if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) {
+          n.group.position.x = nx;
+          n.group.position.z = nz;
+        }
+        n.group.position.y = this.physics ? this.physics.getSurfaceY(n.group.position.x, n.group.position.z, false) : this.groundY;
         n.group.rotation.y = Math.atan2(-s.tx * n.dir, -s.tz * n.dir);
         n.phase += dt * 6.5;
         n.lLeg.rotation.x = Math.sin(n.phase) * 0.45;
@@ -705,18 +861,40 @@ export class DublinCrowdManager {
       }
     }
 
-    // 2. Dublin Double-Decker Buses (brake politely if T-Rex is in the way; distance-culled >540m!)
+    // 2. 24 Double-Decker Dublin Buses (16 TFI Green + 8 Classic, riding true bridge decks!)
     for (const b of this.buses) {
       const distActor = Math.hypot(b.mesh.position.x - actorPos.x, b.mesh.position.z - actorPos.z);
       if (isSantaMode || distActor > 20.0) {
         b.t += (b.speed / b.len) * b.dir * dt;
-        if (b.t > 1) { b.t = 1; b.dir = -1; }
-        else if (b.t < 0) { b.t = 0; b.dir = 1; }
+        if (b.t > 1) { b.t = 1; b.dir = -1; b.laneOff = -1.75 * b.dir; }
+        else if (b.t < 0) { b.t = 0; b.dir = 1; b.laneOff = -1.75 * b.dir; }
       }
       const s = samplePolyline(b.pts, b.t);
-      b.mesh.position.set(s.x, this.groundY + 0.04, s.z);
+      let bx = s.x + s.tz * b.laneOff;
+      let bz = s.z - s.tx * b.laneOff;
+      if (this.physics && this.physics.isOnWaterNotBridge(bx, bz)) { bx = s.x; bz = s.z; }
+      const by = this.physics ? this.physics.getSurfaceY(bx, bz, false) + 0.04 : this.groundY + 0.04;
+      b.mesh.position.set(bx, by, bz);
       b.mesh.rotation.y = Math.atan2(-s.tx * b.dir, -s.tz * b.dir);
       b.mesh.visible = distActor < 540.0;
+    }
+
+    // 2b. ~76 Live Moving City Cars & Dublin Taxis (left-hand lanes, riding true bridge decks, culled >360m!)
+    for (const c of this.cars) {
+      const distActor = Math.hypot(c.mesh.position.x - actorPos.x, c.mesh.position.z - actorPos.z);
+      if (isSantaMode || distActor > 16.0) {
+        c.t += (c.speed / c.len) * c.dir * dt;
+        if (c.t > 1) { c.t = 1; c.dir = -1; c.laneOff = -1.85 * c.dir; }
+        else if (c.t < 0) { c.t = 0; c.dir = 1; c.laneOff = -1.85 * c.dir; }
+      }
+      const s = samplePolyline(c.pts, c.t);
+      let cx = s.x + s.tz * c.laneOff;
+      let cz = s.z - s.tx * c.laneOff;
+      if (this.physics && this.physics.isOnWaterNotBridge(cx, cz)) { cx = s.x; cz = s.z; }
+      const cy = this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.04 : this.groundY + 0.04;
+      c.mesh.position.set(cx, cy, cz);
+      c.mesh.rotation.y = Math.atan2(-s.tx * c.dir, -s.tz * c.dir);
+      c.mesh.visible = distActor < 360.0;
     }
 
     // 3. Elevated DART Train crossing Barrow Street viaduct

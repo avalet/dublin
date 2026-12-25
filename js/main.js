@@ -6,6 +6,8 @@ import { SantaSleigh } from './santa.js';
 import { SantaDeliveryGame } from './santa_game.js';
 import { DublinCrowdManager } from './npcs.js';
 import { CityStreamingManager } from './streaming.js';
+import { DublinPhysicsWorld } from './physics.js';
+import { BreakableTreeManager } from './trees.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -276,6 +278,8 @@ trex.root.visible = false;
 
 let santaGame = null;
 let crowd = null;
+let physics = null;
+let treeMgr = null;
 let walkData = null;
 let loadedEmissives = [];
 let facadeEmissives = [];
@@ -326,6 +330,10 @@ let streaming = null;
 let lastMinimapTs = 0;
 const _tmpVel = new THREE.Vector3();
 const _zeroVel = new THREE.Vector3();
+const _prevPos = new THREE.Vector3();
+const _desiredCam = new THREE.Vector3();
+const _safeCam = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
 
 // Input
 const keys = {};
@@ -354,32 +362,8 @@ function updateShockwaves(dt) {
   }
 }
 
-function pointInPoly(x, z, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0], zi = poly[i][1], xj = poly[j][0], zj = poly[j][1];
-    if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / ((zj - zi) + 1e-12) + xi)) inside = !inside;
-  }
-  return inside;
-}
 function isInWater(x, z) {
-  if (!walkData) return false;
-  for (const w of walkData.water_zones) {
-    const a = w.aabb;
-    if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3] && pointInPoly(x, z, w.poly)) return true;
-  }
-  return false;
-}
-function isBlockedTall(x, z, radius = 3.2) {
-  if (!walkData) return false;
-  const b = walkData.bounds;
-  if (x < b.x_min + 6 || x > b.x_max - 6 || z < b.z_min + 6 || z > b.z_max - 6) return true;
-  const offs = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
-  for (const c of (walkData.tall_colliders || [])) {
-    const a = c.aabb;
-    if (x + radius < a[0] || x - radius > a[1] || z + radius < a[2] || z - radius > a[3]) continue;
-    for (const [ox, oz] of offs) if (pointInPoly(x + ox, z + oz, c.poly)) return true;
-  }
+  if (physics) return physics.isOnWaterNotBridge(x, z);
   return false;
 }
 
@@ -440,13 +424,18 @@ function setPlayMode(nextMode) {
   if (walkData && prevMode !== nextMode) {
     const srcPos = prevMode === 'santa' ? santaPos : (prevMode === 'walk' ? walkPos : rexPos);
     if (isWalk) {
-      walkPos.set(srcPos.x, walkData.ground_y + 0.14, srcPos.z);
+      const sy = physics ? physics.getSurfaceY(srcPos.x, srcPos.z, false) : walkData.ground_y + 0.14;
+      walkPos.set(srcPos.x, sy, srcPos.z);
+      if (physics) physics.resolveBuildingCollision(walkPos, 0.75, walkPos.y, walkPos.y + 1.9);
       walkYaw = camYaw; walkVelY = 0; walkGrounded = true;
     } else if (isTrex) {
-      rexPos.set(srcPos.x, isInWater(srcPos.x, srcPos.z) ? walkData.water_y : walkData.ground_y + 0.14, srcPos.z);
+      const sy = physics ? physics.getSurfaceY(srcPos.x, srcPos.z, true) : walkData.ground_y + 0.14;
+      rexPos.set(srcPos.x, sy, srcPos.z);
+      if (physics) physics.resolveBuildingCollision(rexPos, 2.5, rexPos.y, rexPos.y + 14.5);
       rexYaw = camYaw; rexVelY = 0; grounded = true;
     } else if (isSanta) {
-      santaPos.set(srcPos.x, Math.max(42.0, srcPos.y + 28.0), srcPos.z);
+      const minY = physics ? physics.getLandingSurfaceY(srcPos.x, srcPos.z, 2.2, Math.max(40, srcPos.y + 20)) + 1.5 : 14.0;
+      santaPos.set(srcPos.x, Math.max(minY, srcPos.y + 16.0), srcPos.z);
       santaYaw = camYaw;
     }
   }
@@ -465,21 +454,21 @@ function setPlayMode(nextMode) {
   targetCompass.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
-    camDist = 36.0; camPitch = 0.30;
-    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • Drag Orbit • V Street Walk • O Tour • H Photo • T Time';
+    camDist = 34.0; camPitch = 0.28;
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Low Skim • Shift Turbo • R Drop (Momentum!) • Drag Orbit • V Street Walk • O Tour • H Photo • T Time';
     if (santaGame) {
       scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
     }
     audio.playJingleBell();
   } else if (isWalk) {
     camPitch = 0.04;
-    desktopHints.textContent = 'WASD Walk • Shift Jog • Drag Look Up/Around • Space Hop • R Wave • P Places • V T-Rex • O Tour • H Photo • T Time';
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 38}`;
+    desktopHints.textContent = 'WASD Walk • Shift Jog • Drag Look • Space Hop • Cross Bridges & Smash Trees • R Wave • P Places • V T-Rex • O Tour • T Time';
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 44}`;
     audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap Slam • R Roar • Drag Orbit • Scroll Zoom • G Chrome Dino • V Santa • O Tour • H Photo • T Time';
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 38}`;
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • Smash Trees & Cross Bridges • R Roar • G Chrome Dino • V Santa • O Tour • T Time';
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 44}`;
     audio.playRoar();
   }
 }
@@ -538,16 +527,20 @@ function teleportTo(lm) {
     if (urgent && state === 'playing') showToast('STREAMING DISTRICT…', `Prioritizing ${urgent.name}`);
   }
   if (playMode === 'santa') {
-    const targetAlt = lm.id === 'spire_gpo' ? 56.0 : 46.0;
+    const targetAlt = lm.id === 'spire_gpo' ? 56.0 : 40.0;
     santaPos.set(lm.pos[0], targetAlt, lm.pos[2] + 22.0);
     santaYaw = lm.yaw; camYaw = lm.yaw;
     audio.playJingleBell();
   } else if (playMode === 'walk') {
-    walkPos.set(lm.pos[0], walkData.ground_y + 0.14, lm.pos[2]);
+    const sy = physics ? physics.getSurfaceY(lm.pos[0], lm.pos[2], false) : walkData.ground_y + 0.14;
+    walkPos.set(lm.pos[0], sy, lm.pos[2]);
+    if (physics) physics.resolveBuildingCollision(walkPos, 0.75, walkPos.y, walkPos.y + 1.9);
     walkYaw = lm.yaw; camYaw = lm.yaw; camPitch = 0.05; walkVelY = 0; walkGrounded = true;
     audio.playJingleBell();
   } else {
-    rexPos.set(lm.pos[0], isInWater(lm.pos[0], lm.pos[2]) ? walkData.water_y : walkData.ground_y + 0.14, lm.pos[2]);
+    const sy = physics ? physics.getSurfaceY(lm.pos[0], lm.pos[2], true) : walkData.ground_y + 0.14;
+    rexPos.set(lm.pos[0], sy, lm.pos[2]);
+    if (physics) physics.resolveBuildingCollision(rexPos, 2.5, rexPos.y, rexPos.y + 14.5);
     rexYaw = lm.yaw; camYaw = lm.yaw; rexVelY = 0; grounded = true;
   }
   zoneLabel.textContent = lm.title.toUpperCase();
@@ -614,9 +607,15 @@ function drawMinimap() {
       const [bx, by] = toPx(crowd.liffeyBoat.position.x, crowd.liffeyBoat.position.z);
       ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(bx, by, 3.4, 0, Math.PI * 2); ctx.fill();
     }
+    for (const car of (crowd.cars || [])) {
+      const [cx, cy] = toPx(car.mesh.position.x, car.mesh.position.z);
+      ctx.fillStyle = car.isTaxi ? '#fde047' : 'rgba(251, 146, 60, 0.85)';
+      ctx.fillRect(cx - 1.2, cy - 1.2, 2.4, 2.4);
+    }
     for (const bus of crowd.buses) {
       const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
-      ctx.fillStyle = '#facc15'; ctx.fillRect(bx - 2.2, by - 2.2, 4.4, 4.4);
+      ctx.fillStyle = bus.isGreen ? '#22c55e' : '#facc15';
+      ctx.fillRect(bx - 2.3, by - 2.3, 4.6, 4.6);
     }
   }
 
@@ -746,6 +745,9 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
+  { pos: [-622, 10, 296], look: [-497, 20, 380] },      // Upper Mount St Georgian Vista to St Stephen's 'Pepper Canister' Church!
+  { pos: [-912, 14, -48], look: [-1118, 21, 106] },     // Merrion Square Park, Oscar Wilde Monument & Government Buildings Clock Dome!
+  { pos: [-1125, 7.5, 241], look: [-1106, 9.5, 241] },  // Lower Baggot Street Walk & Doheny & Nesbitt (1867)!
   { pos: [-1918, 9, 1148], look: [-1888, 13, 1096] },   // Portobello House (1807), Copper Cupola, Lock 6 & Chained Bollards!
   { pos: [-1926, 7.2, 708], look: [-1906, 8.5, 752] },  // Eye-Level Camden Street Walk & The Bleeding Horse (1649)!
   { pos: [-1655, 14, 618], look: [-1605, 10, 545] },    // Iveagh Gardens Twin Angel Fountains & National Concert Hall!
@@ -894,6 +896,7 @@ async function init() {
         mn.includes('templebar_sign') || mn.includes('grafton_nollaig') ||
         mn.includes('bewleys_sign') || mn.includes('shelbourne_sign') ||
         mn.includes('whelans_sign') || mn.includes('bleedinghorse_sign') ||
+        mn.includes('doheny_nesbitt_sign') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -925,7 +928,7 @@ async function init() {
         if (streamChip) streamChip.classList.add('hidden');
         if (!announcedAllReady && state === 'playing') {
           announcedAllReady = true;
-          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Explore Docklands, Custom House, Temple Bar, Grafton St, Stephen\'s Green & Portobello!');
+          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Explore Docklands, Merrion Sq, Baggot St, Custom House, Temple Bar, Grafton St & Portobello!');
         }
       } else if (streamChip) {
         streamChip.classList.remove('hidden');
@@ -955,9 +958,11 @@ async function init() {
     });
     await Promise.all(primaryTiles.map((t, i) => loadPrimary(t, i)));
 
+    physics = new DublinPhysicsWorld(walkData);
+    treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
-    crowd = new DublinCrowdManager(scene, walkData);
+    crowd = new DublinCrowdManager(scene, walkData, physics);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
@@ -1021,7 +1026,26 @@ function updateSanta(dt) {
   const b = walkData.bounds;
   santaPos.x = THREE.MathUtils.clamp(santaPos.x + santaVel.x * dt, b.x_min - 50, b.x_max + 50);
   santaPos.z = THREE.MathUtils.clamp(santaPos.z + santaVel.z * dt, b.z_min - 50, b.z_max + 50);
-  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, 18.0, 168.0);
+  // Allow low street-skimming, bridge-skimming & rooftop landings (down to ~1.45m above surfaces!)
+  const minSurfaceY = physics
+    ? Math.max(physics.waterY + 1.45, physics.getLandingSurfaceY(santaPos.x, santaPos.z, 2.2, santaPos.y) + 1.45)
+    : 6.2;
+  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, minSurfaceY, 168.0);
+  if (santaPos.y <= minSurfaceY + 0.05 && santaVel.y < 0) santaVel.y = 0;
+
+  // Solid building wall collision when flying low between Dublin's streets & terraces!
+  if (physics && physics.resolveBuildingCollision(santaPos, 2.5, santaPos.y - 1.2, santaPos.y + 3.0)) {
+    santaVel.x *= 0.55;
+    santaVel.z *= 0.55;
+  }
+
+  // Smash through street & park trees when skimming low!
+  if (treeMgr) {
+    treeMgr.checkBreak(santaPos, santaVel, 2.8, santaPos.y - 1.4, santaPos.y + 2.6, () => {
+      audio.playTreeCrack();
+      shakeAmount = Math.max(shakeAmount, 0.25);
+    });
+  }
 
   const hSpd = Math.hypot(santaVel.x, santaVel.z);
   let bank = 0;
@@ -1042,7 +1066,7 @@ function updateSanta(dt) {
   if (santaGame) {
     santaGame.updateSnow(dt, santaPos);
     santaGame.update(
-      dt, santaPos,
+      dt, santaPos, santaVel, physics,
       (target, pts, combo, done, total) => {
         audio.playDeliveryChime(combo);
         scorePill.textContent = `🎁 ${done} / ${total} • ${santaGame.score} PTS`;
@@ -1055,24 +1079,37 @@ function updateSanta(dt) {
         victoryModal.classList.remove('hidden');
       }
     );
+    const agl = Math.max(1, Math.round(santaPos.y - (walkData.ground_y || 4.68)));
     statusChip.textContent = santaGame.combo > 1
-      ? `🎅 SANTA • STREAK ${santaGame.combo}× • ALT ${Math.round(santaPos.y - 4.5)}m`
-      : `🎅 SANTA SLEIGH • ALT ${Math.round(santaPos.y - 4.5)}m`;
+      ? `🎅 SANTA • STREAK ${santaGame.combo}× • ALT ${agl}m`
+      : `🎅 SANTA SLEIGH • ALT ${agl}m`;
   }
 
   if (crowd) crowd.update(dt, santaPos, false, true);
 
-  // Smooth third-person sleigh camera
-  const lookTarget = new THREE.Vector3(santaPos.x, santaPos.y + 2.5, santaPos.z);
-  const cx = lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-  const cy = Math.max(12.0, lookTarget.y + Math.sin(camPitch) * camDist);
-  const cz = lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-  camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 8.0));
-  camera.lookAt(lookTarget);
+  // Smooth third-person sleigh camera with building & ground anti-clipping!
+  shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
+  _lookTarget.set(santaPos.x, santaPos.y + 2.5, santaPos.z);
+  _desiredCam.set(
+    _lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+    Math.max((walkData.ground_y || 4.68) + 1.2, _lookTarget.y + Math.sin(camPitch) * camDist),
+    _lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+  );
+  let camT = 1.0;
+  if (physics) {
+    camT = physics.resolveCameraPosition(_lookTarget, _desiredCam, _safeCam);
+  } else {
+    _safeCam.copy(_desiredCam);
+  }
+  _safeCam.x += (Math.random() - 0.5) * shakeAmount * 0.9;
+  _safeCam.y += (Math.random() - 0.5) * shakeAmount * 0.9;
+  const camLerp = camT < 0.99 ? Math.min(1, dt * 22.0) : Math.min(1, dt * 9.0);
+  camera.position.lerp(_safeCam, camLerp);
+  camera.lookAt(_lookTarget);
 
   skyDome.position.copy(camera.position);
   if (streaming) streaming.update(dt, santaPos, santaVel, maxSpd, camera.position.y, renderer);
-  localCityLight.position.set(santaPos.x - Math.sin(camYaw) * 14, 11.0, santaPos.z - Math.cos(camYaw) * 14);
+  localCityLight.position.set(santaPos.x - Math.sin(camYaw) * 14, Math.max(10.0, santaPos.y + 4.0), santaPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(santaPos.x, santaPos.z);
   updateCompass();
   drawMinimap();
@@ -1082,7 +1119,7 @@ function updateSanta(dt) {
     const d = Math.hypot(santaPos.x - lm.pos[0], santaPos.z - lm.pos[2]);
     if (d < bestD) { bestD = d; nearest = lm; }
   }
-  zoneLabel.textContent = (nearest && bestD < 95) ? nearest.title.toUpperCase() : 'DUBLIN CITY • DOCKLANDS TO STEPHEN\'S GREEN';
+  zoneLabel.textContent = (nearest && bestD < 95) ? nearest.title.toUpperCase() : 'DUBLIN CITY • 8 DISTRICTS';
 }
 
 function updateTrex(dt) {
@@ -1104,18 +1141,37 @@ function updateTrex(dt) {
   const maxSpd = sprinting ? 23.0 : 12.5;
   rexSpeed = mLen * maxSpd;
 
+  const b = walkData.bounds;
+  let vx = 0, vz = 0;
   if (mLen > 0.05) {
     const mx = fwdX * inF + rightX * inR, mz = fwdZ * inF + rightZ * inR;
-    if (!isBlockedTall(rexPos.x + mx * maxSpd * dt, rexPos.z)) rexPos.x += mx * maxSpd * dt;
-    if (!isBlockedTall(rexPos.x, rexPos.z + mz * maxSpd * dt)) rexPos.z += mz * maxSpd * dt;
+    vx = mx * maxSpd; vz = mz * maxSpd;
+    rexPos.x = THREE.MathUtils.clamp(rexPos.x + vx * dt, b.x_min + 6, b.x_max - 6);
+    rexPos.z = THREE.MathUtils.clamp(rexPos.z + vz * dt, b.z_min + 6, b.z_max - 6);
+    if (physics) physics.resolveBuildingCollision(rexPos, 2.4, rexPos.y, rexPos.y + 14.5);
     let diff = Math.atan2(-mx, -mz) - rexYaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     rexYaw += diff * Math.min(1, dt * 8.5);
   }
+  _tmpVel.set(vx, 0, vz);
 
-  const inWat = isInWater(rexPos.x, rexPos.z);
-  const targetGY = inWat ? (walkData.water_y - 0.35) : (walkData.ground_y + 0.14);
+  // Smash through Dublin's street & park trees!
+  if (treeMgr) {
+    treeMgr.checkBreak(rexPos, _tmpVel, 3.2, rexPos.y, rexPos.y + 14.5, () => {
+      audio.playTreeCrack();
+      shakeAmount = Math.max(shakeAmount, 0.35);
+    });
+  }
+
+  // True 3D arched bridge decks + water wading (never falls through bridges!)
+  const inWat = physics ? physics.isOnWaterNotBridge(rexPos.x, rexPos.z) : false;
+  const targetGY = physics
+    ? (inWat ? physics.waterY - 0.35 : physics.getSurfaceY(rexPos.x, rexPos.z, false))
+    : (walkData.ground_y + 0.14);
+  if (grounded && targetGY < rexPos.y && rexPos.y - targetGY < 0.85) {
+    rexPos.y = targetGY; // Smooth descent down bridge arch slopes
+  }
   rexVelY -= 32.0 * dt; rexPos.y += rexVelY * dt;
   if (rexPos.y <= targetGY) {
     if (!grounded && rexVelY < -6.5) {
@@ -1138,21 +1194,30 @@ function updateTrex(dt) {
   let startled = 0;
   if (crowd) startled = crowd.update(dt, rexPos, trex.roarTimer > 0, false);
   const skinLabel = trex.skinMode === 'google' ? 'GOOGLE T-REX' : 'CHROME DINO';
-  statusChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED`;
+  const brokenTxt = treeMgr && treeMgr.brokenCount > 0 ? ` • 🌳 ${treeMgr.brokenCount}` : '';
+  statusChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED${brokenTxt}`;
 
-  const lookTarget = new THREE.Vector3(rexPos.x, rexPos.y + 10.5, rexPos.z);
-  const cx = lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-  const cy = Math.max(walkData.ground_y + 2.2, lookTarget.y + Math.sin(camPitch) * camDist);
-  const cz = lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+  // Anti-clipping spring-arm camera for Giant T-Rex!
+  _lookTarget.set(rexPos.x, rexPos.y + 10.5, rexPos.z);
+  _desiredCam.set(
+    _lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+    Math.max(targetGY + 2.2, _lookTarget.y + Math.sin(camPitch) * camDist),
+    _lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+  );
+  let camT = 1.0;
+  if (physics) camT = physics.resolveCameraPosition(_lookTarget, _desiredCam, _safeCam);
+  else _safeCam.copy(_desiredCam);
   shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
-  camera.position.lerp(new THREE.Vector3(cx + (Math.random() - 0.5) * shakeAmount * 1.4, cy + (Math.random() - 0.5) * shakeAmount * 1.4, cz), Math.min(1, dt * 11.0));
-  camera.lookAt(lookTarget);
+  _safeCam.x += (Math.random() - 0.5) * shakeAmount * 1.4;
+  _safeCam.y += (Math.random() - 0.5) * shakeAmount * 1.4;
+  const camLerp = camT < 0.99 ? Math.min(1, dt * 22.0) : Math.min(1, dt * 11.0);
+  camera.position.lerp(_safeCam, camLerp);
+  camera.lookAt(_lookTarget);
 
   if (santaGame) santaGame.updateSnow(dt, rexPos);
   skyDome.position.copy(camera.position);
-  _tmpVel.set(-Math.sin(rexYaw) * rexSpeed, 0, -Math.cos(rexYaw) * rexSpeed);
   if (streaming) streaming.update(dt, rexPos, _tmpVel, maxSpd, camera.position.y, renderer);
-  localCityLight.position.set(rexPos.x - Math.sin(camYaw) * 14, 11.0, rexPos.z - Math.cos(camYaw) * 14);
+  localCityLight.position.set(rexPos.x - Math.sin(camYaw) * 14, rexPos.y + 11.0, rexPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(rexPos.x, rexPos.z);
   updateShockwaves(dt);
   drawMinimap();
@@ -1163,7 +1228,7 @@ function updateTrex(dt) {
     if (d < bestD) { bestD = d; nearest = lm; }
     if (d <= lm.radius) markVisited(lm);
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY • DOCKLANDS TO PORTOBELLO';
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY • 8 DISTRICTS';
 }
 
 function updateWalk(dt) {
@@ -1186,13 +1251,28 @@ function updateWalk(dt) {
   const spd = mLen * maxSpd;
 
   const b = walkData.bounds;
+  _prevPos.copy(walkPos);
+  let vx = 0, vz = 0;
   if (mLen > 0.05) {
-    const mx = (fwdX * inF + rightX * inR) * maxSpd * dt;
-    const mz = (fwdZ * inF + rightZ * inR) * maxSpd * dt;
-    const nx = THREE.MathUtils.clamp(walkPos.x + mx, b.x_min + 6, b.x_max - 6);
-    const nz = THREE.MathUtils.clamp(walkPos.z + mz, b.z_min + 6, b.z_max - 6);
-    if (!isBlockedTall(nx, walkPos.z)) walkPos.x = nx;
-    if (!isBlockedTall(walkPos.x, nz)) walkPos.z = nz;
+    const dirX = fwdX * inF + rightX * inR;
+    const dirZ = fwdZ * inF + rightZ * inR;
+    vx = dirX * maxSpd; vz = dirZ * maxSpd;
+    walkPos.x = THREE.MathUtils.clamp(walkPos.x + vx * dt, b.x_min + 6, b.x_max - 6);
+    walkPos.z = THREE.MathUtils.clamp(walkPos.z + vz * dt, b.z_min + 6, b.z_max - 6);
+    if (physics) {
+      // Solid collision against EVERY Dublin building (houses, pubs, shops & towers!)
+      physics.resolveBuildingCollision(walkPos, 0.68, walkPos.y, walkPos.y + 1.9);
+      // Keep walkers safely inside bridge guardrails while crossing bridges over water
+      physics.clampBridgeParapet(walkPos, _prevPos, 0.65);
+      // Never step off quay walls into open river/canal water (slide smoothly along quay edge!)
+      if (physics.isOnWaterNotBridge(walkPos.x, walkPos.z)) {
+        const tryX = !physics.isOnWaterNotBridge(walkPos.x, _prevPos.z);
+        const tryZ = !physics.isOnWaterNotBridge(_prevPos.x, walkPos.z);
+        if (tryX) walkPos.z = _prevPos.z;
+        else if (tryZ) walkPos.x = _prevPos.x;
+        else { walkPos.x = _prevPos.x; walkPos.z = _prevPos.z; }
+      }
+    }
     walkBobPhase += dt * (jogging ? 13.5 : 8.5);
     walkStepAcc += dt * (jogging ? 3.2 : 1.9);
     if (walkStepAcc >= 1.0 && walkGrounded) {
@@ -1202,16 +1282,35 @@ function updateWalk(dt) {
   } else {
     walkBobPhase += dt * 1.4;
   }
+  _tmpVel.set(vx, 0, vz);
 
-  const targetGY = walkData.ground_y + 0.14;
+  // Break trees when running/walking right through them!
+  if (treeMgr && mLen > 0.05) {
+    treeMgr.checkBreak(walkPos, _tmpVel, 1.05, walkPos.y, walkPos.y + 2.0, () => {
+      audio.playTreeCrack();
+      shakeAmount = Math.max(shakeAmount, 0.22);
+    });
+  }
+
+  // Walk smoothly UP and OVER all 14 Liffey & Grand Canal arched bridge decks!
+  const targetGY = physics ? physics.getSurfaceY(walkPos.x, walkPos.z, false) : (walkData.ground_y + 0.14);
+  if (walkGrounded && targetGY < walkPos.y && walkPos.y - targetGY < 0.65) {
+    walkPos.y = targetGY; // Smoothly follow bridge down-slope
+  }
   walkVelY -= 20.0 * dt;
   walkPos.y += walkVelY * dt;
   if (walkPos.y <= targetGY) { walkPos.y = targetGY; walkVelY = 0; walkGrounded = true; }
   walkYaw = camYaw;
 
+  shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
   const eyeHeight = 1.78 + (mLen > 0.05 && walkGrounded ? Math.sin(walkBobPhase) * (jogging ? 0.08 : 0.045) : 0);
-  const eyePos = new THREE.Vector3(walkPos.x, walkPos.y + eyeHeight, walkPos.z);
-  camera.position.lerp(eyePos, Math.min(1, dt * 18.0));
+  _desiredCam.set(walkPos.x, walkPos.y + eyeHeight, walkPos.z);
+  if (physics && physics.isPointInsideBuilding(_desiredCam.x, _desiredCam.y, _desiredCam.z, 0.45)) {
+    physics.resolveBuildingCollision(_desiredCam, 0.65, walkPos.y, walkPos.y + 2.0);
+  }
+  _desiredCam.x += (Math.random() - 0.5) * shakeAmount * 0.35;
+  _desiredCam.y += (Math.random() - 0.5) * shakeAmount * 0.35;
+  camera.position.lerp(_desiredCam, Math.min(1, dt * 20.0));
   const lookDirX = -Math.sin(camYaw) * Math.cos(camPitch);
   const lookDirY = Math.sin(camPitch);
   const lookDirZ = -Math.cos(camYaw) * Math.cos(camPitch);
@@ -1220,7 +1319,6 @@ function updateWalk(dt) {
   if (crowd) crowd.update(dt, walkPos, false, true);
   if (santaGame) santaGame.updateSnow(dt, walkPos);
   skyDome.position.copy(camera.position);
-  _tmpVel.set(fwdX * spd, 0, fwdZ * spd);
   if (streaming) streaming.update(dt, walkPos, _tmpVel, maxSpd, camera.position.y, renderer);
   localCityLight.position.set(walkPos.x + fwdX * 6, walkPos.y + 5.5, walkPos.z + fwdZ * 6);
   updateShadowFollow(walkPos.x, walkPos.z);
@@ -1232,8 +1330,9 @@ function updateWalk(dt) {
     if (d < bestD) { bestD = d; nearest = lm; }
     if (d <= lm.radius) markVisited(lm);
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN STREET WALK • DOCKLANDS TO PORTOBELLO';
-  statusChip.textContent = `🚶 STREET WALK • ${jogging ? 'JOGGING' : 'STROLLING'} • EYE LEVEL`;
+  const onBr = physics ? physics.getBridgeInfo(walkPos.x, walkPos.z, 0.35) : null;
+  zoneLabel.textContent = onBr ? onBr.br.name.toUpperCase() : ((nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN STREET WALK • 8 DISTRICTS');
+  statusChip.textContent = `🚶 STREET WALK • ${onBr ? 'CROSSING BRIDGE' : (jogging ? 'JOGGING' : 'STROLLING')}`;
 }
 
 function animate() {
@@ -1265,6 +1364,7 @@ function animate() {
     else if (playMode === 'santa') updateSanta(dt);
     else if (playMode === 'walk') updateWalk(dt);
     else updateTrex(dt);
+    if (treeMgr) treeMgr.update(dt);
   }
   renderer.render(scene, camera);
 }

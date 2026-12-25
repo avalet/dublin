@@ -58,6 +58,9 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('camden') ||
     nm.includes('iveagh') ||
     nm.includes('harcourt') ||
+    nm.includes('merrion') ||
+    nm.includes('peppercanister') ||
+    nm.includes('baggot') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||
@@ -176,6 +179,8 @@ export class CityStreamingManager {
     root.traverse((child) => {
       if (!child.isMesh || !child.geometry) return;
       const nm = (child.name || '').toLowerCase();
+      // Static GLB street trees are replaced by our 3-draw-call instanced Breakable Physics Trees (js/trees.js)!
+      if (nm.includes('street_tree')) return;
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
         if (m && this.onMaterialSetup) this.onMaterialSetup(m);

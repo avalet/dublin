@@ -103,17 +103,21 @@ export class SantaDeliveryGame {
     this.reticle.visible = false;
     this.group.add(this.reticle);
 
-    // Subtle vertical drop guide line
-    const lineGeo = new THREE.CylinderGeometry(0.14, 0.14, 1, 6);
+    // Parabolic ballistic drop trajectory dots (visualizes forward momentum arc!)
+    this.arcDots = [];
+    const dotGeo = new THREE.SphereGeometry(0.42, 6, 5);
     this.guideMat = new THREE.MeshBasicMaterial({
       color: 0xfacc15,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.55,
       depthWrite: false,
     });
-    this.guideLine = new THREE.Mesh(lineGeo, this.guideMat);
-    this.guideLine.visible = false;
-    this.group.add(this.guideLine);
+    for (let i = 0; i < 10; i++) {
+      const dm = new THREE.Mesh(dotGeo, this.guideMat);
+      dm.visible = false;
+      this.group.add(dm);
+      this.arcDots.push(dm);
+    }
   }
 
   _makePresentMesh(size = 2.0, colIdx = 0) {
@@ -171,7 +175,7 @@ export class SantaDeliveryGame {
     this.active = vis;
     this.group.visible = vis;
     this.reticle.visible = vis;
-    this.guideLine.visible = vis;
+    for (const d of this.arcDots) d.visible = vis;
   }
 
   setSnowVisible(vis) {
@@ -195,17 +199,19 @@ export class SantaDeliveryGame {
     }
   }
 
-  dropPresent(originPos, forwardVel) {
+  dropPresent(originPos, santaVel) {
+    // True Galilean momentum conservation: present inherits 100% of Santa's velocity!
     const mesh = this._makePresentMesh(2.2, Math.floor(Math.random() * GIFT_COLORS.length));
-    mesh.position.set(originPos.x, originPos.y - 1.5, originPos.z);
+    mesh.position.set(originPos.x, originPos.y - 1.35, originPos.z);
     this.group.add(mesh);
     this.fallingPresents.push({
       mesh,
-      vx: forwardVel.x * 0.25,
-      vy: -2.0,
-      vz: forwardVel.z * 0.25,
+      vx: santaVel.x,
+      vy: santaVel.y - 1.4,
+      vz: santaVel.z,
       rotSpeed: new THREE.Vector3(3 + Math.random() * 3, 2 + Math.random() * 3, 2),
-      life: 6.0,
+      bounces: 0,
+      life: 7.5,
     });
   }
 
@@ -247,7 +253,7 @@ export class SantaDeliveryGame {
     this.snow.geometry.attributes.position.needsUpdate = true;
   }
 
-  update(dt, santaPos, onDelivered, onVictory) {
+  update(dt, santaPos, santaVel, physics, onDelivered, onVictory) {
     if (!this.active) return;
 
     if (this.comboTimer > 0) {
@@ -255,7 +261,27 @@ export class SantaDeliveryGame {
       if (this.comboTimer <= 0) this.combo = 0;
     }
 
-    // Animate target beacons & distance-cull fine beacon gift boxes beyond 520m (sky beams stay visible out to 1300m!)
+    const GRAV = 19.5;
+    const DRAG = 0.08;
+    const vx0 = santaVel ? santaVel.x : 0;
+    const vy0 = (santaVel ? santaVel.y : 0) - 1.4;
+    const vz0 = santaVel ? santaVel.z : 0;
+    const startY = santaPos.y - 1.35;
+
+    // Predict true ballistic landing point (accounting for sleigh velocity + gentle air drag!)
+    const estFloorY = physics ? physics.getSurfaceY(santaPos.x, santaPos.z, false) + 0.5 : 5.1;
+    let tFlight = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.4, startY - estFloorY)))) / GRAV;
+    const effT = (1.0 - Math.exp(-DRAG * tFlight)) / DRAG;
+    let predX = santaPos.x + vx0 * effT;
+    let predZ = santaPos.z + vz0 * effT;
+    let predY = physics ? physics.getLandingSurfaceY(predX, predZ, 0.8, startY) + 0.65 : 5.1;
+    // Refine once with landing roof/bridge elevation!
+    tFlight = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - predY)))) / GRAV;
+    const effT2 = (1.0 - Math.exp(-DRAG * tFlight)) / DRAG;
+    predX = santaPos.x + vx0 * effT2;
+    predZ = santaPos.z + vz0 * effT2;
+
+    // Animate target beacons & check lock against predicted ballistic landing spot!
     let lockedTarget = null;
     let bestD = Infinity;
     for (const b of this.beacons) {
@@ -276,25 +302,46 @@ export class SantaDeliveryGame {
         const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
         b.ring.scale.set(pulse, pulse, 1);
       }
-      if (d < bestD) { bestD = d; lockedTarget = b.target; }
+      // Ballistic impact prediction distance at the target's rooftop height!
+      const tTgt = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - b.target.pos[1])))) / GRAV;
+      const eTgt = (1.0 - Math.exp(-DRAG * tTgt)) / DRAG;
+      const dPred = Math.hypot((santaPos.x + vx0 * eTgt) - b.target.pos[0], (santaPos.z + vz0 * eTgt) - b.target.pos[2]);
+      if (dPred < bestD) { bestD = dPred; lockedTarget = b.target; }
     }
 
-    // Projected drop reticle below Santa
-    const isLocked = lockedTarget && bestD <= 15.5;
-    const retY = isLocked ? lockedTarget.pos[1] + 0.8 : 5.1;
-    this.reticle.position.set(santaPos.x, retY, santaPos.z);
+    // Position ballistic landing reticle & curved parabolic trajectory dots!
+    const isLocked = lockedTarget && bestD <= 16.5;
+    if (isLocked) {
+      const tL = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - lockedTarget.pos[1])))) / GRAV;
+      const eL = (1.0 - Math.exp(-DRAG * tL)) / DRAG;
+      predX = santaPos.x + vx0 * eL;
+      predZ = santaPos.z + vz0 * eL;
+      predY = lockedTarget.pos[1] + 0.8;
+      tFlight = tL;
+    }
+    this.reticle.position.set(predX, predY, predZ);
     const col = isLocked ? 0x22c55e : 0xfacc15;
     this.reticleMat.color.setHex(col);
     this.guideMat.color.setHex(col);
-    const hGap = Math.max(0.5, santaPos.y - retY);
-    this.guideLine.scale.set(1, hGap, 1);
-    this.guideLine.position.set(santaPos.x, retY + hGap * 0.5, santaPos.z);
+    for (let i = 0; i < this.arcDots.length; i++) {
+      const frac = (i + 1) / (this.arcDots.length + 1);
+      const td = tFlight * frac;
+      const ed = (1.0 - Math.exp(-DRAG * td)) / DRAG;
+      const ax = santaPos.x + vx0 * ed;
+      const az = santaPos.z + vz0 * ed;
+      const ay = Math.max(predY, startY + vy0 * td - 0.5 * GRAV * td * td);
+      this.arcDots[i].position.set(ax, ay, az);
+      this.arcDots[i].scale.setScalar(0.65 + frac * 0.65);
+    }
 
-    // Physics wrapped presents
+    // Physics wrapped presents (full forward momentum, gravity, drag & rooftop/ground bounce!)
+    const dragFac = Math.exp(-DRAG * dt);
     for (let i = this.fallingPresents.length - 1; i >= 0; i--) {
       const p = this.fallingPresents[i];
       p.life -= dt;
-      p.vy -= 26.0 * dt;
+      p.vx *= dragFac;
+      p.vz *= dragFac;
+      p.vy -= GRAV * dt;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
@@ -305,7 +352,7 @@ export class SantaDeliveryGame {
       for (const b of this.beacons) {
         if (b.target.delivered) continue;
         const dh = Math.hypot(p.mesh.position.x - b.target.pos[0], p.mesh.position.z - b.target.pos[2]);
-        if (dh <= (b.target.is_landmark ? 18.0 : 14.5) && p.mesh.position.y <= b.target.pos[1] + 6.5) {
+        if (dh <= (b.target.is_landmark ? 18.5 : 15.0) && p.mesh.position.y <= b.target.pos[1] + 6.5) {
           hit = true;
           b.target.delivered = true;
           b.beam.visible = false;
@@ -327,7 +374,28 @@ export class SantaDeliveryGame {
         }
       }
 
-      if (hit || p.life <= 0 || p.mesh.position.y <= 3.0) {
+      // Bounce realistically off rooftops, bridges & sidewalks keeping forward momentum!
+      if (!hit && physics) {
+        const surfY = physics.getLandingSurfaceY(p.mesh.position.x, p.mesh.position.z, 0.9, p.mesh.position.y + 1.2) + 1.1;
+        if (p.mesh.position.y <= surfY) {
+          p.mesh.position.y = surfY;
+          if (p.bounces < 2 && p.vy < -3.0) {
+            p.vy = -p.vy * 0.34;
+            p.vx *= 0.62;
+            p.vz *= 0.62;
+            p.rotSpeed.multiplyScalar(0.6);
+            p.bounces += 1;
+          } else {
+            p.vy = 0;
+            p.vx *= Math.exp(-5.0 * dt);
+            p.vz *= Math.exp(-5.0 * dt);
+            p.rotSpeed.multiplyScalar(Math.exp(-5.0 * dt));
+            p.life = Math.min(p.life, 1.8);
+          }
+        }
+      }
+
+      if (hit || p.life <= 0 || p.mesh.position.y <= 1.0) {
         this.group.remove(p.mesh);
         this.fallingPresents.splice(i, 1);
       }

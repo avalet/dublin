@@ -209,4 +209,30 @@ export class DinoAudio {
     n.connect(nf); nf.connect(ng); ng.connect(this.ctx.destination);
     n.start(t);
   }
+
+  playTreeCrack() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    // Crisp wood snap + leafy rustle + low timber thud
+    const snap = this.ctx.createBufferSource();
+    snap.buffer = this._noiseBuffer(0.16);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.setValueAtTime(1150, t);
+    bp.frequency.exponentialRampToValueAtTime(320, t + 0.14); bp.Q.value = 1.4;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.28, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    snap.connect(bp); bp.connect(sg); sg.connect(this.ctx.destination);
+    snap.start(t);
+
+    const osc = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(135, t);
+    osc.frequency.exponentialRampToValueAtTime(38, t + 0.22);
+    og.gain.setValueAtTime(0.22, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    osc.connect(og); og.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.26);
+  }
 }
