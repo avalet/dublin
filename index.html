@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f1720" />
+  <title>Dublin 3D — Google HQ &amp; Grand Canal Dock</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="overlay">
+    <div class="loading-card">
+      <div class="brand-kicker">BAILE ÁTHA CLIATH &bull; GRAND CANAL DOCK &bull; DUBLIN 4</div>
+      <h1 class="brand-title">DUBLIN 3D</h1>
+      <p class="brand-subtitle">Google HQ &bull; Barrow Street &bull; Bolands Mills</p>
+      <div class="progress-track">
+        <div id="load-bar" class="progress-fill"></div>
+      </div>
+      <div id="load-status" class="load-status">Loading 3D city tile &amp; facades… 0%</div>
+    </div>
+  </div>
+
+  <!-- Title Overlay (over live animated aerial orbit) -->
+  <div id="title-screen" class="overlay hidden">
+    <div class="title-card">
+      <div class="brand-kicker">INTERACTIVE 3D WALKTHROUGH &bull; PILOT DISTRICT</div>
+      <h1 class="brand-title">DUBLIN 3D</h1>
+      <p class="brand-subtitle">Barrow Street &bull; 3-Way Skybridge &bull; Bolands Mills &bull; Grand Canal Dock</p>
+    </div>
+    <button id="btn-play" class="btn-primary pulse">ENTER DUBLIN</button>
+    <div class="title-hint">Built from OSM vectors, Esri satellite &amp; architectural depth relief in Blender 5.3</div>
+  </div>
+
+  <!-- Gameplay / Explorer HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Left: Live Zone & Mode -->
+    <div class="hud-top-left">
+      <div class="zone-pill">
+        <span class="zone-accent"></span>
+        <span id="zone-label">BARROW STREET &amp; 3-WAY SKYBRIDGE</span>
+      </div>
+      <div id="mode-chip" class="mode-chip">WALK &bull; 1.8m</div>
+    </div>
+
+    <!-- Top Right: Discovery & Quick Actions -->
+    <div class="hud-top-right">
+      <div id="discovery-pill" class="hud-pill amber">DISCOVERED 0 / 7</div>
+      <div class="hud-btn-row">
+        <button id="btn-mode" class="hud-btn" title="Toggle Walk / Drone Fly [V]">✈ FLY</button>
+        <button id="btn-time" class="hud-btn" title="Cycle Time of Day [T]">☀ MORNING</button>
+        <button id="btn-places" class="hud-btn" title="Fast Travel / Landmarks [F]">📍 PLACES</button>
+        <button id="btn-touch" class="hud-btn" title="Toggle Touch Controls [M]">🎮</button>
+      </div>
+    </div>
+
+    <!-- Center Crosshair (subtle, shown when pointer-locked) -->
+    <div id="crosshair" class="crosshair hidden"></div>
+
+    <!-- Top Center Discovery Toast -->
+    <div id="toast-banner" class="toast hidden">
+      <div id="toast-title" class="toast-title">DISCOVERED</div>
+      <div id="toast-sub" class="toast-sub"></div>
+    </div>
+
+    <!-- Bottom Left: Interactive Georeferenced Minimap -->
+    <div id="minimap-wrap" class="minimap-wrap" title="Click to toggle Satellite / OSM Map">
+      <canvas id="minimap" width="164" height="164"></canvas>
+      <div class="minimap-n">N</div>
+      <div id="minimap-tag" class="minimap-tag">SAT</div>
+    </div>
+
+    <!-- Desktop Controls Hint -->
+    <div id="desktop-hints" class="desktop-hints">
+      WASD Move &bull; Shift Sprint &bull; Space Jump/Up &bull; C Down &bull; Drag/Click Look &bull; Q/E Turn &bull; V Walk/Fly &bull; T Lighting &bull; F Places
+    </div>
+
+    <!-- Touch Controls (mobile / toggleable) -->
+    <div id="touch-ui" class="touch-ui hidden">
+      <div id="joy-zone" class="joy-zone">
+        <div id="joy-base" class="joy-base">
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="t-up" class="touch-btn">▲</button>
+        <button id="t-down" class="touch-btn">▼</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fast Travel / Places Drawer -->
+  <div id="places-drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker">GRAND CANAL DOCK &bull; DUBLIN 4</div>
+        <h2 class="drawer-title">Landmarks &amp; Fast Travel</h2>
+      </div>
+      <button id="btn-close-places" class="hud-btn">✕</button>
+    </div>
+    <div id="places-list" class="places-list"></div>
+    <div class="drawer-footer">
+      Click any landmark to jump there instantly. Press <b>V</b> anytime for Drone Fly mode.
+      Future tiles: <i>Temple Bar</i>, <i>Portobello</i> &amp; <i>Clontarf</i>.
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
