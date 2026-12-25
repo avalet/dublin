@@ -528,6 +528,14 @@ function drawMinimap() {
       const [dx, dy] = toPx(crowd.dart.position.x, crowd.dart.position.z);
       ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx, dy, 3.8, 0, Math.PI * 2); ctx.fill();
     }
+    if (crowd.luas) {
+      const [lx, ly] = toPx(crowd.luas.position.x, crowd.luas.position.z);
+      ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, Math.PI * 2); ctx.fill();
+    }
+    if (crowd.liffeyBoat) {
+      const [bx, by] = toPx(crowd.liffeyBoat.position.x, crowd.liffeyBoat.position.z);
+      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(bx, by, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
     for (const bus of crowd.buses) {
       const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
       ctx.fillStyle = '#facc15'; ctx.fillRect(bx - 2.2, by - 2.2, 4.4, 4.4);
@@ -654,6 +662,8 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
+  { pos: [-475, 22, -742], look: [-295, 24, -788] }, // Samuel Beckett Harp Bridge & CCD!
+  { pos: [-518, 22, -748], look: [-565, 16, -818] }, // Jeanie Johnston Famine Tall Ship!
   { pos: [-116, 18, -208], look: [-46, 26, -154] },  // Bolands 1 & 2 Twin Bridges (User Photo View!)
   { pos: [-18, 42, 130], look: [-21, 14, 48] },      // Barrow St Skybridge
   { pos: [65, 58, 12], look: [-10, 22, -45] },       // Google HQ & Gordon House
@@ -809,6 +819,7 @@ async function init() {
             mn.includes('warm_window_glow') || mn.includes('festive_bulb') ||
             mn.includes('boardwalk_led') || mn.includes('theatre_green_led') ||
             mn.includes('theatre_white_rim') || mn.includes('bolands_cafe_indigo') ||
+            mn.includes('ccd_cyan_glow') || mn.includes('ccd_magenta_glow') ||
             mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
             mn.includes('xmas_')
           ) {

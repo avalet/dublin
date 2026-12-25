@@ -233,13 +233,73 @@ function createDartTrain() {
 }
 
 // ---------------------------------------------------------------------------
-// Crowd, Bus & DART Manager
+// Sleek Silver & Purple Dublin Luas Red Line Tram (3-car articulated)
+// ---------------------------------------------------------------------------
+function createLuasTram() {
+  const g = new THREE.Group();
+  const silver = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.25, metalness: 0.65 });
+  const purple = new THREE.MeshStandardMaterial({ color: 0x5c2478, roughness: 0.34, metalness: 0.25 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x182534, roughness: 0.08, metalness: 0.45 });
+  const glow = new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffe49e, emissiveIntensity: 2.2 });
+  const tail = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.8 });
+
+  for (let i = 0; i < 3; i++) {
+    const cz = (i - 1) * 11.4;
+    const car = new THREE.Group();
+    car.position.z = cz;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.42, 2.85, 10.8), silver);
+    body.position.y = 1.65;
+    body.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.52, 10.84), purple);
+    stripe.position.y = 0.72;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(2.48, 1.15, 9.8), glass);
+    win.position.y = 2.02;
+    const intGlow = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.72, 9.2), glow);
+    intGlow.position.y = 2.02;
+    car.add(body, stripe, win, intGlow);
+    if (i === 0 || i === 2) {
+      const ez = i === 0 ? -5.45 : 5.45;
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.28, 0.14), i === 0 ? glow : tail);
+      hl.position.set(0, 0.95, ez);
+      car.add(hl);
+    }
+    g.add(car);
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// Illuminated River Liffey Tour Boat ("Liffey Voyager")
+// ---------------------------------------------------------------------------
+function createLiffeyBoat() {
+  const g = new THREE.Group();
+  const navy = new THREE.MeshStandardMaterial({ color: 0x102845, roughness: 0.35, metalness: 0.2 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.3 });
+  const glow = new THREE.MeshStandardMaterial({ color: 0xffdf96, emissive: 0xffc864, emissiveIntensity: 2.0 });
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.4, 17.5), navy);
+  hull.position.y = 0.65;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.85, 11.2), white);
+  cab.position.set(0, 2.15, 0.5);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(4.12, 0.95, 9.8), glow);
+  win.position.set(0, 2.22, 0.5);
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(2.4, 4.2, 4), navy);
+  bow.rotation.x = -Math.PI / 2;
+  bow.rotation.y = Math.PI / 4;
+  bow.scale.set(1.0, 1.0, 0.42);
+  bow.position.set(0, 0.65, -10.5);
+  g.add(hull, cab, win, bow);
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// Crowd, Bus, Luas Tram, Liffey Boat & DART Manager
 // ---------------------------------------------------------------------------
 export class DublinCrowdManager {
   constructor(scene, walkData) {
     this.scene = scene;
     this.walkData = walkData;
     this.groundY = walkData.ground_y || 4.68;
+    this.waterY = walkData.water_y || 2.40;
     this.npcs = [];
     this.buses = [];
     this.seagulls = [];
@@ -247,6 +307,13 @@ export class DublinCrowdManager {
     this.dartT = 0.25;
     this.dartDir = 1;
     this.dartPause = 0;
+    this.luas = null;
+    this.luasT = 0.15;
+    this.luasDir = 1;
+    this.luasPause = 0;
+    this.liffeyBoat = null;
+    this.boatT = 0.35;
+    this.boatDir = 1;
     this.activeBubbles = 0;
     this.bubbleTextures = DUBLIN_QUIPS.map((q) => makeBubbleTexture(q));
     this.santaBubbleTextures = SANTA_QUIPS.map((q) => makeBubbleTexture(q));
@@ -254,7 +321,27 @@ export class DublinCrowdManager {
     this._initNPCs();
     this._initBuses();
     this._initDart();
+    this._initLuas();
+    this._initLiffeyBoat();
     this._initSeagulls();
+  }
+
+  _initLuas() {
+    const lPts = this.walkData.luas_path;
+    if (!lPts || lPts.length < 2) return;
+    this.luas = createLuasTram();
+    this.luasPts = lPts;
+    this.luasLen = polylineLength(lPts);
+    this.scene.add(this.luas);
+  }
+
+  _initLiffeyBoat() {
+    const bPts = this.walkData.liffey_boat_path;
+    if (!bPts || bPts.length < 2) return;
+    this.liffeyBoat = createLiffeyBoat();
+    this.boatPts = bPts;
+    this.boatLen = polylineLength(bPts);
+    this.scene.add(this.liffeyBoat);
   }
 
   _initSeagulls() {
@@ -266,9 +353,10 @@ export class DublinCrowdManager {
     const centers = [
       { x: -115, z: -80, rx: 48, rz: 62 },   // Grand Canal Dock Basin
       { x: -165, z: -390, rx: 52, rz: 44 },  // Grand Canal Square
+      { x: -340, z: -755, rx: 115, rz: 48 }, // River Liffey & Samuel Beckett Bridge!
     ];
-    for (let i = 0; i < 12; i++) {
-      const c = centers[i < 7 ? 0 : 1];
+    for (let i = 0; i < 18; i++) {
+      const c = centers[i < 6 ? 0 : (i < 12 ? 1 : 2)];
       const g = new THREE.Group();
       const body = new THREE.Mesh(bodyGeo, bodyMat);
       const lPivot = new THREE.Group();
@@ -306,7 +394,7 @@ export class DublinCrowdManager {
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
     const limbGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
 
-    const count = 75;
+    const count = 95;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -390,8 +478,8 @@ export class DublinCrowdManager {
 
   _initBuses() {
     const bPaths = this.walkData.bus_paths || [];
-    const routes = ['1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL'];
-    for (let i = 0; i < bPaths.length && i < 3; i++) {
+    const routes = ['1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS', 'G2  LIFFEY QUAYS'];
+    for (let i = 0; i < bPaths.length && i < 5; i++) {
       const pts = bPaths[i];
       if (pts.length < 2) continue;
       const mesh = createDublinBus(routes[i % routes.length]);
@@ -591,6 +679,30 @@ export class DublinCrowdManager {
       const s = samplePolyline(this.dartPts, this.dartT);
       this.dart.position.set(s.x, this.dartY, s.z);
       this.dart.rotation.y = Math.atan2(-s.tx, -s.tz);
+    }
+
+    // 3b. Silver-and-Purple Luas Red Line Tram gliding along Mayor Street
+    if (this.luas) {
+      if (this.luasPause > 0) {
+        this.luasPause -= dt;
+      } else {
+        this.luasT += (14.5 / this.luasLen) * this.luasDir * dt;
+        if (this.luasT >= 0.97) { this.luasT = 0.97; this.luasDir = -1; this.luasPause = 2.0; }
+        else if (this.luasT <= 0.03) { this.luasT = 0.03; this.luasDir = 1; this.luasPause = 2.0; }
+      }
+      const ls = samplePolyline(this.luasPts, this.luasT);
+      this.luas.position.set(ls.x, this.groundY + 0.10, ls.z);
+      this.luas.rotation.y = Math.atan2(-ls.tx * this.luasDir, -ls.tz * this.luasDir);
+    }
+
+    // 3c. Illuminated River Liffey Tour Boat cruising smoothly under Samuel Beckett Bridge
+    if (this.liffeyBoat) {
+      this.boatT += (7.5 / this.boatLen) * this.boatDir * dt;
+      if (this.boatT >= 0.97) { this.boatT = 0.97; this.boatDir = -1; }
+      else if (this.boatT <= 0.03) { this.boatT = 0.03; this.boatDir = 1; }
+      const bs = samplePolyline(this.boatPts, this.boatT);
+      this.liffeyBoat.position.set(bs.x, this.waterY + 0.06, bs.z);
+      this.liffeyBoat.rotation.y = Math.atan2(-bs.tx * this.boatDir, -bs.tz * this.boatDir);
     }
 
     // 4. Gliding Dublin Seagulls soaring over Grand Canal Dock & Square
