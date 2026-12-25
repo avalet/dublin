@@ -36,15 +36,15 @@
   <!-- Title Overlay (live snowy Christmas Eve orbit over Barrow Street!) -->
   <div id="title-screen" class="overlay hidden">
     <div class="title-card">
-      <div class="brand-kicker">NOLLAIG SHONA &bull; GRAND CANAL DOCK &bull; DUBLIN</div>
+      <div class="brand-kicker">NOLLAIG SHONA &bull; DOCKLANDS TO THE CUSTOM HOUSE &bull; DUBLIN</div>
       <h1 class="brand-title">SANTA IN DUBLIN</h1>
-      <p class="brand-subtitle">Deliver 30 presents across Google HQ, Bolands Mills, Grand Canal Square, Samuel Beckett Bridge &amp; Convention Centre Dublin</p>
+      <p class="brand-subtitle">Deliver 36 presents across Google HQ, Grand Canal Square, Samuel Beckett Bridge, CHQ, The Custom House &amp; Liberty Hall</p>
     </div>
     <div class="title-btn-group">
       <button id="btn-play-santa" class="btn-primary pulse">🎅 FLY SANTA'S SLEIGH</button>
       <button id="btn-play-trex" class="btn-secondary">🦖 STOMP AS GOOGLE T-REX</button>
     </div>
-    <div class="title-hint">3 Stitched Districts (1.2 km): Google HQ • Bolands Twin Bridges • Grand Canal Square • River Liffey • Samuel Beckett Bridge • Convention Centre • Jeanie Johnston • Luas Tram, DART, 5 Buses &amp; 95 Dubliners</div>
+    <div class="title-hint">4 Stitched Districts (1.54 km × 1.28 km • Progressive Streaming): Google HQ • Grand Canal Square • Beckett Bridge • CCD • CHQ • Seán O'Casey Bridge • The Custom House • Loopline &amp; Butt Bridges • Liberty Hall • 2 DART Trains, Luas Tram, Liffey Boat, 7 Buses &amp; 120 Dubliners</div>
   </div>
 
   <!-- Game HUD -->
@@ -56,6 +56,7 @@
         <span id="zone-label">BARROW STREET &amp; 3-WAY SKYBRIDGE</span>
       </div>
       <div id="status-chip" class="mode-chip">🎅 SANTA SLEIGH &bull; READY</div>
+      <div id="stream-chip" class="mode-chip hidden">📡 STREAMING DISTRICTS…</div>
       <div id="target-compass" class="compass-pill hidden" title="Nearest Undelivered Chimney">
         <span id="compass-arrow" class="compass-arrow">▲</span>
         <span id="compass-text">NEXT CHIMNEY</span>
@@ -64,7 +65,7 @@
 
     <!-- Top Right: Score & Quick Actions -->
     <div class="hud-top-right">
-      <div id="score-pill" class="hud-pill amber">🎁 0 / 30 &bull; 0 PTS</div>
+      <div id="score-pill" class="hud-pill amber">🎁 0 / 36 &bull; 0 PTS</div>
       <div class="hud-btn-row">
         <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar [Space / R]">🎁 DROP</button>
         <button id="btn-switch-mode" class="hud-btn" title="Switch Santa Sleigh / Giant T-Rex [V]">🦖 T-REX</button>
@@ -129,7 +130,7 @@
   <div id="victory-modal" class="drawer hidden">
     <div class="victory-body">
       <div class="brand-kicker">NOLLAIG SHONA &bull; MISSION COMPLETE</div>
-      <h2 class="victory-title">ALL 30 PRESENTS DELIVERED!</h2>
+      <h2 class="victory-title">ALL 36 PRESENTS DELIVERED!</h2>
       <p id="victory-score" class="victory-sub">Final Score: 0 PTS</p>
       <div class="title-btn-group">
         <button id="btn-replay-santa" class="btn-primary">🎅 DELIVER AGAIN</button>

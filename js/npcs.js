@@ -307,6 +307,10 @@ export class DublinCrowdManager {
     this.dartT = 0.25;
     this.dartDir = 1;
     this.dartPause = 0;
+    this.dart2 = null;
+    this.dart2T = 0.52;
+    this.dart2Dir = -1;
+    this.dart2Pause = 0;
     this.luas = null;
     this.luasT = 0.15;
     this.luasDir = 1;
@@ -351,12 +355,13 @@ export class DublinCrowdManager {
     bodyGeo.rotateX(Math.PI / 2);
     const wingGeo = new THREE.BoxGeometry(1.15, 0.05, 0.28);
     const centers = [
-      { x: -115, z: -80, rx: 48, rz: 62 },   // Grand Canal Dock Basin
-      { x: -165, z: -390, rx: 52, rz: 44 },  // Grand Canal Square
-      { x: -340, z: -755, rx: 115, rz: 48 }, // River Liffey & Samuel Beckett Bridge!
+      { x: -115, z: -80, rx: 48, rz: 62 },    // Grand Canal Dock Basin
+      { x: -165, z: -390, rx: 52, rz: 44 },   // Grand Canal Square
+      { x: -340, z: -755, rx: 115, rz: 48 },  // River Liffey & Samuel Beckett Bridge
+      { x: -1080, z: -855, rx: 145, rz: 55 }, // The Custom House, CHQ & Loopline Bridge!
     ];
-    for (let i = 0; i < 18; i++) {
-      const c = centers[i < 6 ? 0 : (i < 12 ? 1 : 2)];
+    for (let i = 0; i < 24; i++) {
+      const c = centers[Math.floor(i / 6) % centers.length];
       const g = new THREE.Group();
       const body = new THREE.Mesh(bodyGeo, bodyMat);
       const lPivot = new THREE.Group();
@@ -394,7 +399,7 @@ export class DublinCrowdManager {
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
     const limbGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
 
-    const count = 95;
+    const count = 120;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -478,8 +483,11 @@ export class DublinCrowdManager {
 
   _initBuses() {
     const bPaths = this.walkData.bus_paths || [];
-    const routes = ['1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS', 'G2  LIFFEY QUAYS'];
-    for (let i = 0; i < bPaths.length && i < 5; i++) {
+    const routes = [
+      '1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS',
+      'G2  LIFFEY QUAYS', 'C3  CUSTOM HOUSE', '14  TARA STREET',
+    ];
+    for (let i = 0; i < bPaths.length && i < 7; i++) {
       const pts = bPaths[i];
       if (pts.length < 2) continue;
       const mesh = createDublinBus(routes[i % routes.length]);
@@ -497,12 +505,21 @@ export class DublinCrowdManager {
 
   _initDart() {
     const dPts = this.walkData.dart_path;
-    if (!dPts || dPts.length < 2) return;
-    this.dart = createDartTrain();
-    this.dartPts = dPts;
-    this.dartLen = polylineLength(dPts);
-    this.dartY = this.walkData.dart_y || 10.48;
-    this.scene.add(this.dart);
+    if (dPts && dPts.length >= 2) {
+      this.dart = createDartTrain();
+      this.dartPts = dPts;
+      this.dartLen = polylineLength(dPts);
+      this.dartY = this.walkData.dart_y || 10.48;
+      this.scene.add(this.dart);
+    }
+    const d2Pts = this.walkData.loopline_dart_path;
+    if (d2Pts && d2Pts.length >= 2) {
+      this.dart2 = createDartTrain();
+      this.dart2Pts = d2Pts;
+      this.dart2Len = polylineLength(d2Pts);
+      this.dart2Y = this.walkData.loopline_dart_y || 10.72;
+      this.scene.add(this.dart2);
+    }
   }
 
   scareRadius(originPos, radius = 62.0) {
@@ -679,6 +696,20 @@ export class DublinCrowdManager {
       const s = samplePolyline(this.dartPts, this.dartT);
       this.dart.position.set(s.x, this.dartY, s.z);
       this.dart.rotation.y = Math.atan2(-s.tx, -s.tz);
+    }
+
+    // 3a2. Second Elevated DART Train crossing the 1891 Victorian Loopline Bridge & Tara St Station!
+    if (this.dart2) {
+      if (this.dart2Pause > 0) {
+        this.dart2Pause -= dt;
+      } else {
+        this.dart2T += (19.5 / this.dart2Len) * this.dart2Dir * dt;
+        if (this.dart2T >= 0.96) { this.dart2T = 0.96; this.dart2Dir = -1; this.dart2Pause = 2.2; }
+        else if (this.dart2T <= 0.04) { this.dart2T = 0.04; this.dart2Dir = 1; this.dart2Pause = 2.2; }
+      }
+      const s2 = samplePolyline(this.dart2Pts, this.dart2T);
+      this.dart2.position.set(s2.x, this.dart2Y, s2.z);
+      this.dart2.rotation.y = Math.atan2(-s2.tx, -s2.tz);
     }
 
     // 3b. Silver-and-Purple Luas Red Line Tram gliding along Mayor Street

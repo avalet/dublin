@@ -19,6 +19,7 @@ const btnPlayTrex = document.getElementById('btn-play-trex');
 const hud = document.getElementById('hud');
 const zoneLabel = document.getElementById('zone-label');
 const statusChip = document.getElementById('status-chip');
+const streamChip = document.getElementById('stream-chip');
 const scorePill = document.getElementById('score-pill');
 const btnAction = document.getElementById('btn-action');
 const btnSwitchMode = document.getElementById('btn-switch-mode');
@@ -103,7 +104,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 1900);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 2600);
 const hemiLight = new THREE.HemisphereLight(0x4b6e9e, 0x282423, 0.92);
 scene.add(hemiLight);
 
@@ -276,6 +277,7 @@ let crowd = null;
 let walkData = null;
 let loadedEmissives = [];
 let facadeEmissives = [];
+let floodlitEmissives = [];
 let stalkEmissives = [];
 let waterMaterials = [];
 let shockwaves = [];
@@ -388,6 +390,7 @@ function applyTimePreset(idx) {
   localCityLight.intensity = p.id === 'night' ? 22 : (p.id === 'golden' ? 10 : 0);
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
+  for (const m of floodlitEmissives) m.emissiveIntensity = p.id === 'night' ? 0.48 : (p.id === 'golden' ? 0.24 : 0.03);
   for (const m of stalkEmissives) m.emissiveIntensity = p.stalkBoost;
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
   skyNightGroup.visible = p.nightSkyOpacity > 0.01;
@@ -528,6 +531,10 @@ function drawMinimap() {
       const [dx, dy] = toPx(crowd.dart.position.x, crowd.dart.position.z);
       ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx, dy, 3.8, 0, Math.PI * 2); ctx.fill();
     }
+    if (crowd.dart2) {
+      const [dx2, dy2] = toPx(crowd.dart2.position.x, crowd.dart2.position.z);
+      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx2, dy2, 3.8, 0, Math.PI * 2); ctx.fill();
+    }
     if (crowd.luas) {
       const [lx, ly] = toPx(crowd.luas.position.x, crowd.luas.position.z);
       ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, Math.PI * 2); ctx.fill();
@@ -662,15 +669,14 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
-  { pos: [-475, 22, -742], look: [-295, 24, -788] }, // Samuel Beckett Harp Bridge & CCD!
-  { pos: [-518, 22, -748], look: [-565, 16, -818] }, // Jeanie Johnston Famine Tall Ship!
-  { pos: [-116, 18, -208], look: [-46, 26, -154] },  // Bolands 1 & 2 Twin Bridges (User Photo View!)
-  { pos: [-18, 42, 130], look: [-21, 14, 48] },      // Barrow St Skybridge
-  { pos: [65, 58, 12], look: [-10, 22, -45] },       // Google HQ & Gordon House
-  { pos: [-138, 38, -22], look: [-110, 12, -145] },  // Grand Canal Basin & Boats
-  { pos: [-145, 54, -270], look: [-168, 22, -225] }, // Alto Vetro 52m Tower
-  { pos: [-102, 48, -338], look: [-202, 16, -446] }, // Grand Canal Square & Theatre
-  { pos: [-165, 52, -525], look: [-192, 24, -478] }, // Marker Hotel Sky Terrace
+  { pos: [-1128, 22, -792], look: [-1129, 24, -928] }, // The Custom House Neoclassical Palace & Copper Dome!
+  { pos: [-1336, 28, -818], look: [-1232, 26, -886] }, // Liberty Hall Zigzag Crown, Butt Bridge & Loopline DART!
+  { pos: [-846, 20, -762], look: [-776, 14, -882] },   // Seán O'Casey Swing Bridge & CHQ 4-Gable Glass Front!
+  { pos: [-475, 22, -742], look: [-295, 24, -788] },   // Samuel Beckett Harp Bridge & Convention Centre Dublin!
+  { pos: [-518, 22, -748], look: [-565, 16, -818] },   // Jeanie Johnston Famine Tall Ship!
+  { pos: [-116, 18, -208], look: [-46, 26, -154] },    // Bolands 1 & 2 Twin Bridges
+  { pos: [-18, 42, 130], look: [-21, 14, 48] },        // Barrow St Skybridge & Google Docks
+  { pos: [-102, 48, -338], look: [-202, 16, -446] },   // Grand Canal Square, Bord Gáis Theatre & Marker Hotel
 ];
 
 function updateTour(dt) {
@@ -768,29 +774,12 @@ async function init() {
 
     const loader = new GLTFLoader();
     const tiles = walkData.tiles || [];
-    const loadedBytes = new Array(tiles.length).fill(0);
-    const totalBytes = new Array(tiles.length).fill(23 * 1048576);
+    const primaryTiles = tiles.filter((t) => (t.priority || 1) === 1);
+    const bgTiles = tiles.filter((t) => (t.priority || 1) > 1);
+    const loadedTileIds = new Set();
 
-    const loadTile = (tile, idx) => new Promise((resolve, reject) => {
-      loader.load(
-        tile.url,
-        resolve,
-        (xhr) => {
-          loadedBytes[idx] = xhr.loaded;
-          if (xhr.lengthComputable && xhr.total > 0) totalBytes[idx] = xhr.total;
-          const sumL = loadedBytes.reduce((a, b) => a + b, 0);
-          const sumT = totalBytes.reduce((a, b) => a + b, 0);
-          const pct = Math.min(99, Math.round((sumL / Math.max(1, sumT)) * 100));
-          loadBar.style.width = `${pct}%`;
-          loadStatus.textContent = `Streaming Dublin 3D (${tiles.length} districts)… ${pct}% (${(sumL/1048576).toFixed(1)} MB)`;
-        },
-        reject
-      );
-    });
-
-    const gltfs = await Promise.all(tiles.map((t, i) => loadTile(t, i)));
-
-    for (const gltf of gltfs) {
+    function mountCityGltf(gltf, tileId) {
+      const p = TIME_PRESETS[timeIdx];
       const city = gltf.scene;
       city.traverse((child) => {
         if (!child.isMesh) return;
@@ -806,14 +795,22 @@ async function init() {
             m.envMapIntensity = 1.65;
             m.normalMap = waterNormalTex;
             m.normalScale = new THREE.Vector2(0.18, 0.18);
+            m.color.setHex(p.waterColor);
             waterMaterials.push(m);
           } else if (mn.includes('mat_facade_') && m.emissiveMap) {
             m.emissive.setHex(0xffffff);
-            m.emissiveIntensity = TIME_PRESETS[0].windowGlow;
+            m.emissiveIntensity = p.windowGlow;
             facadeEmissives.push(m);
-          } else if (mn.includes('red_light_stalk') || mn.includes('bolands_sign_gold') || mn.includes('bolands_mural')) {
-            m.emissiveIntensity = TIME_PRESETS[0].stalkBoost;
+          } else if (
+            mn.includes('red_light_stalk') || mn.includes('stalk_amber') ||
+            mn.includes('bolands_sign_gold') || mn.includes('bolands_mural') ||
+            mn.includes('chq_sign') || mn.includes('theatre_crimson')
+          ) {
+            m.emissiveIntensity = p.stalkBoost;
             stalkEmissives.push(m);
+          } else if (mn.includes('portland_floodlit') || mn.includes('dart_gcd_sign') || mn.includes('dart_tara_sign')) {
+            m.emissiveIntensity = p.id === 'night' ? 0.48 : (p.id === 'golden' ? 0.24 : 0.03);
+            floodlitEmissives.push(m);
           } else if (
             mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') ||
             mn.includes('warm_window_glow') || mn.includes('festive_bulb') ||
@@ -823,33 +820,81 @@ async function init() {
             mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
             mn.includes('xmas_')
           ) {
-            m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost; loadedEmissives.push(m);
+            m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m);
           } else if (mn.includes('red_carpet')) {
             m.emissiveIntensity = 0.65;
-          } else if (mn.includes('skybridge_tealglass')) {
-            m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
+          } else if (mn.includes('skybridge_tealglass') || mn.includes('chq_blueglass')) {
+            m.transparent = true; m.opacity = mn.includes('chq_blueglass') ? 0.72 : 0.62; m.depthWrite = false;
           }
         }
       });
       scene.add(city);
+      loadedTileIds.add(tileId);
     }
+
+    // Progressive Priority Tile Streaming:
+    // Phase 1 loads core start tiles (Google HQ + Grand Canal Square) so gameplay starts fast!
+    const loadedBytes = new Array(primaryTiles.length).fill(0);
+    const totalBytes = primaryTiles.map((t) => t.size_bytes || 22 * 1048576);
+    const loadPrimary = (tile, idx) => new Promise((resolve, reject) => {
+      loader.load(
+        tile.url,
+        (gltf) => { mountCityGltf(gltf, tile.id); resolve(gltf); },
+        (xhr) => {
+          loadedBytes[idx] = xhr.loaded;
+          if (xhr.lengthComputable && xhr.total > 0) totalBytes[idx] = xhr.total;
+          const sumL = loadedBytes.reduce((a, b) => a + b, 0);
+          const sumT = totalBytes.reduce((a, b) => a + b, 0);
+          const pct = Math.min(99, Math.round((sumL / Math.max(1, sumT)) * 100));
+          loadBar.style.width = `${pct}%`;
+          loadStatus.textContent = `Loading Core Dublin 3D (${primaryTiles.length}/${tiles.length} districts)… ${pct}% (${(sumL/1048576).toFixed(1)} MB)`;
+        },
+        reject
+      );
+    });
+    await Promise.all(primaryTiles.map((t, i) => loadPrimary(t, i)));
 
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     crowd = new DublinCrowdManager(scene, walkData);
 
-    // Keep player inside union bounds + smooth shadows across expanded district
-    const minTile = walkData.landmarks[0];
-    santaPos.set(minTile.pos[0], 46.0, minTile.pos[2] + 22.0);
+    // Start Santa over Barrow St / Google HQ while River Liffey & Custom House stream seamlessly!
+    const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
+    santaPos.set(startLm.pos[0], 46.0, startLm.pos[2] + 22.0);
     santa.root.position.copy(santaPos);
     santa.root.rotation.y = santaYaw;
-    rexPos.set(minTile.pos[0], walkData.ground_y + 0.14, minTile.pos[2]);
+    rexPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
     trex.root.position.copy(rexPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ho Ho Ho — Ready!';
     setTimeout(() => { loadingScreen.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title'; }, 220);
+
+    // Phase 2: Stream outer River Liffey, Samuel Beckett Bridge & Custom House districts in background!
+    if (bgTiles.length > 0) {
+      if (streamChip) {
+        streamChip.classList.remove('hidden');
+        streamChip.textContent = `📡 STREAMING LIFFEY & CUSTOM HOUSE (${loadedTileIds.size}/${tiles.length})`;
+      }
+      (async () => {
+        for (const bt of bgTiles) {
+          try {
+            const gltf = await new Promise((res, rej) => loader.load(bt.url, res, undefined, rej));
+            mountCityGltf(gltf, bt.id);
+            if (streamChip) {
+              streamChip.textContent = `📡 STREAMING DUBLIN (${loadedTileIds.size}/${tiles.length} DISTRICTS)`;
+            }
+          } catch (bgErr) {
+            console.warn('Background tile stream warning:', bt.id, bgErr);
+          }
+        }
+        if (streamChip) streamChip.classList.add('hidden');
+        if (state === 'playing') {
+          showToast('ALL 4 DUBLIN DISTRICTS READY!', 'Fly west to Samuel Beckett Bridge, CHQ, Custom House & Liberty Hall!');
+        }
+      })();
+    }
   } catch (err) {
     console.error(err);
     loadStatus.textContent = `Load error: ${err.message}`;
