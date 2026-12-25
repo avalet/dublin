@@ -263,7 +263,7 @@ export class DublinCrowdManager {
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
     const limbGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
 
-    const count = 55;
+    const count = 75;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -347,8 +347,8 @@ export class DublinCrowdManager {
 
   _initBuses() {
     const bPaths = this.walkData.bus_paths || [];
-    const routes = ['1  RINGSEND', '47  POOLBEG'];
-    for (let i = 0; i < bPaths.length && i < 2; i++) {
+    const routes = ['1  RINGSEND', '47  POOLBEG', '15A  GRAND CANAL'];
+    for (let i = 0; i < bPaths.length && i < 3; i++) {
       const pts = bPaths[i];
       if (pts.length < 2) continue;
       const mesh = createDublinBus(routes[i % routes.length]);

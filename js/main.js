@@ -527,50 +527,68 @@ async function init() {
     minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
 
     const loader = new GLTFLoader();
-    const gltf = await new Promise((resolve, reject) => {
+    const tiles = walkData.tiles || [];
+    const loadedBytes = new Array(tiles.length).fill(0);
+    const totalBytes = new Array(tiles.length).fill(23 * 1048576);
+
+    const loadTile = (tile, idx) => new Promise((resolve, reject) => {
       loader.load(
-        walkData.tiles[0].url,
+        tile.url,
         resolve,
         (xhr) => {
-          if (xhr.lengthComputable && xhr.total > 0) {
-            const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
-            loadBar.style.width = `${pct}%`;
-            loadStatus.textContent = `Loading upgraded Dublin 3D… ${pct}% (${(xhr.loaded/1048576).toFixed(1)} / ${(xhr.total/1048576).toFixed(1)} MB)`;
-          }
+          loadedBytes[idx] = xhr.loaded;
+          if (xhr.lengthComputable && xhr.total > 0) totalBytes[idx] = xhr.total;
+          const sumL = loadedBytes.reduce((a, b) => a + b, 0);
+          const sumT = totalBytes.reduce((a, b) => a + b, 0);
+          const pct = Math.min(99, Math.round((sumL / Math.max(1, sumT)) * 100));
+          loadBar.style.width = `${pct}%`;
+          loadStatus.textContent = `Streaming Dublin 3D (${tiles.length} districts)… ${pct}% (${(sumL/1048576).toFixed(1)} MB)`;
         },
         reject
       );
     });
 
-    const city = gltf.scene;
-    city.traverse((child) => {
-      if (!child.isMesh) return;
-      const nm = (child.name || '').toLowerCase();
-      child.castShadow = !nm.includes('terrain') && !nm.includes('water') && !nm.includes('road') && !nm.includes('sidewalk') && !nm.includes('marking') && !nm.includes('yellow') && !nm.includes('cycle');
-      child.receiveShadow = true;
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
-      for (const m of mats) {
-        if (!m) continue;
-        const mn = (m.name || '').toLowerCase();
-        if (mn.includes('water') && !mn.includes('waterways')) {
-          m.metalness = 0.28; m.roughness = 0.08; waterMaterials.push(m);
-        } else if (mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') || mn.includes('warm_window_glow') || mn.includes('festive_bulb')) {
-          m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost; loadedEmissives.push(m);
-        } else if (mn.includes('skybridge_tealglass')) {
-          m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
+    const gltfs = await Promise.all(tiles.map((t, i) => loadTile(t, i)));
+
+    for (const gltf of gltfs) {
+      const city = gltf.scene;
+      city.traverse((child) => {
+        if (!child.isMesh) return;
+        const nm = (child.name || '').toLowerCase();
+        child.castShadow = !nm.includes('terrain') && !nm.includes('water') && !nm.includes('road') && !nm.includes('sidewalk') && !nm.includes('marking') && !nm.includes('yellow') && !nm.includes('cycle') && !nm.includes('redcarpet');
+        child.receiveShadow = true;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (!m) continue;
+          const mn = (m.name || '').toLowerCase();
+          if (mn.includes('water') && !mn.includes('waterways')) {
+            m.metalness = 0.28; m.roughness = 0.08; waterMaterials.push(m);
+          } else if (
+            mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') ||
+            mn.includes('warm_window_glow') || mn.includes('festive_bulb') ||
+            mn.includes('red_light_stalk') || mn.includes('xmas_')
+          ) {
+            m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost; loadedEmissives.push(m);
+          } else if (mn.includes('red_carpet')) {
+            m.emissiveIntensity = 0.7;
+          } else if (mn.includes('skybridge_tealglass')) {
+            m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
+          }
         }
-      }
-    });
-    scene.add(city);
+      });
+      scene.add(city);
+    }
 
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     crowd = new DublinCrowdManager(scene, walkData);
 
-    // Position Santa for live title-screen fly-by
+    // Keep player inside union bounds + smooth shadows across expanded district
+    const minTile = walkData.landmarks[0];
+    santaPos.set(minTile.pos[0], 46.0, minTile.pos[2] + 22.0);
     santa.root.position.copy(santaPos);
     santa.root.rotation.y = santaYaw;
-    rexPos.set(-25.5, walkData.ground_y + 0.14, 88.0);
+    rexPos.set(minTile.pos[0], walkData.ground_y + 0.14, minTile.pos[2]);
     trex.root.position.copy(rexPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
