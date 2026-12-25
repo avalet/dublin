@@ -1,0 +1,485 @@
+// Lively Dublin Pedestrians (with T-Rex panic & Dublin speech bubbles),
+// Yellow/Blue Dublin Double-Decker Buses, and Animated 3-Car DART Train!
+import * as THREE from 'three';
+
+const COAT_COLORS = [
+  0x223344, 0x7b2d26, 0x1f5e43, 0x4b5563, 0x2c4c7e,
+  0xc68b2e, 0x5d3d5a, 0x3b4958, 0x8d4a32, 0x1e293b,
+];
+const SKIN_COLORS = [0xf2cbb2, 0xe4b393, 0xc9916d, 0x9b6b4f, 0xf6d8c3];
+const DUBLIN_QUIPS = [
+  'Ah jaysus, a T-Rex!',
+  'Mind the Skybridge!',
+  'Late for standup!',
+  'Me chicken fillet roll!',
+  'Call the Gardaí!',
+  'Is this a Google perk?!',
+  'Post it on Slack!',
+  'Grand Canal is NOT safe!',
+  'Run for the DART!',
+  'State of Barrow Street!',
+  'Only in Dublin 4!',
+  'Get a selfie with it!',
+];
+
+function makeBubbleTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 112;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.strokeStyle = '#14202b';
+  ctx.lineWidth = 6;
+
+  // Rounded pill bubble
+  const x = 18, y = 12, w = 476, h = 72, r = 24;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Speech tail
+  ctx.beginPath();
+  ctx.moveTo(240, 84);
+  ctx.lineTo(256, 106);
+  ctx.lineTo(272, 84);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f1720';
+  ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 48);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function samplePolyline(pts, t) {
+  if (!pts || pts.length < 2) return { x: 0, z: 0, tx: 0, tz: -1 };
+  let total = 0;
+  const segLens = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segLens.push(l);
+    total += l;
+  }
+  const target = Math.max(0, Math.min(total, t * total));
+  let acc = 0;
+  for (let i = 0; i < segLens.length; i++) {
+    const sl = segLens[i];
+    if (acc + sl >= target || i === segLens.length - 1) {
+      const f = sl > 1e-4 ? (target - acc) / sl : 0;
+      const x0 = pts[i][0], z0 = pts[i][1];
+      const x1 = pts[i + 1][0], z1 = pts[i + 1][1];
+      const dx = x1 - x0, dz = z1 - z0;
+      const ln = Math.hypot(dx, dz) || 1;
+      return {
+        x: x0 + dx * f,
+        z: z0 + dz * f,
+        tx: dx / ln,
+        tz: dz / ln,
+      };
+    }
+    acc += sl;
+  }
+  return { x: pts[0][0], z: pts[0][1], tx: 0, tz: -1 };
+}
+
+function polylineLength(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+  }
+  return Math.max(1, s);
+}
+
+// ---------------------------------------------------------------------------
+// Dublin Double-Decker Bus Mesh
+// ---------------------------------------------------------------------------
+function createDublinBus(routeText = '1  RINGSEND') {
+  const g = new THREE.Group();
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf4c41c, roughness: 0.35, metalness: 0.15 });
+  const navy = new THREE.MeshStandardMaterial({ color: 0x0b3a66, roughness: 0.38, metalness: 0.18 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x162633, roughness: 0.08, metalness: 0.45 });
+  const tyre = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.88 });
+  const head = new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffe9a0, emissiveIntensity: 1.4 });
+  const tail = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xc21e1e, emissiveIntensity: 1.2 });
+
+  // Lower deck (yellow), upper deck (blue stripe + yellow roof)
+  const bodyLow = new THREE.Mesh(new THREE.BoxGeometry(2.55, 2.05, 10.6), yellow);
+  bodyLow.position.set(0, 1.45, 0);
+  bodyLow.castShadow = true;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.55, 10.64), navy);
+  band.position.set(0, 2.48, 0);
+  const bodyHi = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.85, 10.5), yellow);
+  bodyHi.position.set(0, 3.65, 0);
+  bodyHi.castShadow = true;
+
+  // Tinted panoramic windows
+  const winLow = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.92, 9.6), glass);
+  winLow.position.set(0, 1.78, 0);
+  const winHi = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.95, 9.6), glass);
+  winHi.position.set(0, 3.62, 0);
+  const frontW = new THREE.Mesh(new THREE.BoxGeometry(2.28, 2.8, 0.12), glass);
+  frontW.position.set(0, 2.65, -5.30);
+
+  // Wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-1.22, 1.22]) {
+    for (const wz of [-3.3, 3.1]) {
+      const w = new THREE.Mesh(wheelGeo, tyre);
+      w.position.set(wx, 0.52, wz);
+      g.add(w);
+    }
+  }
+  // Headlights & taillights (bus faces -Z)
+  for (const hx of [-0.9, 0.9]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), head);
+    hl.position.set(hx, 0.95, -5.34);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.1), tail);
+    tl.position.set(hx, 1.05, 5.34);
+    g.add(hl, tl);
+  }
+  g.add(bodyLow, band, bodyHi, winLow, winHi, frontW);
+
+  // Route sign canvas
+  const sc = document.createElement('canvas');
+  sc.width = 256; sc.height = 48;
+  const sctx = sc.getContext('2d');
+  sctx.fillStyle = '#111'; sctx.fillRect(0, 0, 256, 48);
+  sctx.fillStyle = '#facc15'; sctx.font = 'bold 26px monospace'; sctx.textAlign = 'center';
+  sctx.fillText(routeText, 128, 32);
+  const stex = new THREE.CanvasTexture(sc);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.34), new THREE.MeshBasicMaterial({ map: stex }));
+  sign.position.set(0, 2.55, -5.36);
+  sign.rotation.y = Math.PI;
+  g.add(sign);
+
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// 3-Car Emerald & Yellow Irish Rail DART Train
+// ---------------------------------------------------------------------------
+function createDartTrain() {
+  const g = new THREE.Group();
+  const green = new THREE.MeshStandardMaterial({ color: 0x167847, roughness: 0.32, metalness: 0.22 });
+  const lime = new THREE.MeshStandardMaterial({ color: 0x8cc63f, roughness: 0.35 });
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf4c618, roughness: 0.38 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1e252c, roughness: 0.18, metalness: 0.45 });
+  const roof = new THREE.MeshStandardMaterial({ color: 0x626a73, roughness: 0.65 });
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xfff5c0, emissive: 0xffe896, emissiveIntensity: 2.0 });
+
+  const carLen = 19.2;
+  const gap = 0.8;
+  for (let i = 0; i < 3; i++) {
+    const cz = (i - 1) * (carLen + gap);
+    const car = new THREE.Group();
+    car.position.z = cz;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.85, 3.1, carLen), green);
+    body.position.y = 2.0;
+    body.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.45, carLen + 0.04), lime);
+    stripe.position.y = 1.25;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(2.90, 1.05, carLen - 1.2), dark);
+    win.position.y = 2.38;
+    const r = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.42, carLen - 0.3), roof);
+    r.position.y = 3.72;
+    const bog1 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 2.8), dark);
+    bog1.position.set(0, 0.38, -6.2);
+    const bog2 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 2.8), dark);
+    bog2.position.set(0, 0.38, 6.2);
+    car.add(body, stripe, win, r, bog1, bog2);
+
+    if (i === 0 || i === 2) {
+      const endZ = i === 0 ? -carLen / 2 - 0.06 : carLen / 2 + 0.06;
+      const frontY = new THREE.Mesh(new THREE.BoxGeometry(2.88, 2.95, 0.14), yellow);
+      frontY.position.set(0, 1.98, endZ);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.0, 0.18), dark);
+      cab.position.set(0, 2.48, endZ);
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.2), lamp);
+      hl.position.set(0, 1.25, endZ);
+      car.add(frontY, cab, hl);
+    }
+    g.add(car);
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// Crowd, Bus & DART Manager
+// ---------------------------------------------------------------------------
+export class DublinCrowdManager {
+  constructor(scene, walkData) {
+    this.scene = scene;
+    this.walkData = walkData;
+    this.groundY = walkData.ground_y || 4.68;
+    this.npcs = [];
+    this.buses = [];
+    this.dart = null;
+    this.dartT = 0.25;
+    this.dartDir = 1;
+    this.dartPause = 0;
+    this.activeBubbles = 0;
+    this.bubbleTextures = DUBLIN_QUIPS.map((q) => makeBubbleTexture(q));
+
+    this._initNPCs();
+    this._initBuses();
+    this._initDart();
+  }
+
+  _initNPCs() {
+    const paths = this.walkData.npc_paths || [];
+    if (paths.length === 0) return;
+
+    const headGeo = new THREE.SphereGeometry(0.21, 8, 6);
+    const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
+    const limbGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
+
+    const count = 55;
+    for (let i = 0; i < count; i++) {
+      const pIdx = i % paths.length;
+      const pts = paths[pIdx];
+      const len = polylineLength(pts);
+      const t = Math.random();
+      const pos = samplePolyline(pts, t);
+
+      const g = new THREE.Group();
+      const coatMat = new THREE.MeshStandardMaterial({
+        color: COAT_COLORS[i % COAT_COLORS.length],
+        roughness: 0.78,
+      });
+      const skinMat = new THREE.MeshStandardMaterial({
+        color: SKIN_COLORS[i % SKIN_COLORS.length],
+        roughness: 0.65,
+      });
+      const legMat = new THREE.MeshStandardMaterial({
+        color: (i % 3 === 0) ? 0x1e293b : 0x334155,
+        roughness: 0.85,
+      });
+
+      const torso = new THREE.Mesh(torsoGeo, coatMat);
+      torso.position.y = 1.05;
+      torso.castShadow = true;
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.y = 1.62;
+      head.castShadow = true;
+      const lArm = new THREE.Mesh(limbGeo, coatMat);
+      lArm.position.set(-0.30, 1.05, 0);
+      const rArm = new THREE.Mesh(limbGeo, coatMat);
+      rArm.position.set(0.30, 1.05, 0);
+      const lLeg = new THREE.Mesh(limbGeo, legMat);
+      lLeg.position.set(-0.12, 0.36, 0);
+      const rLeg = new THREE.Mesh(limbGeo, legMat);
+      rLeg.position.set(0.12, 0.36, 0);
+
+      // Tiny Google lanyard badge on ~35% of Dubliners!
+      if (i % 3 === 0) {
+        const lan = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.22, 0.27),
+          new THREE.MeshBasicMaterial({ color: [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853][i % 4] })
+        );
+        lan.position.set(0, 1.12, 0);
+        g.add(lan);
+      }
+
+      g.add(torso, head, lArm, rArm, lLeg, rLeg);
+      const offSide = (Math.random() - 0.5) * 3.0;
+      g.position.set(pos.x + pos.tz * offSide, this.groundY + 0.08, pos.z - pos.tx * offSide);
+      this.scene.add(g);
+
+      // Lazy speech bubble sprite
+      const bMat = new THREE.SpriteMaterial({
+        map: this.bubbleTextures[i % this.bubbleTextures.length],
+        transparent: true,
+        depthTest: false,
+      });
+      const bubble = new THREE.Sprite(bMat);
+      bubble.scale.set(4.6, 1.0, 1);
+      bubble.position.set(0, 2.75, 0);
+      bubble.visible = false;
+      g.add(bubble);
+
+      this.npcs.push({
+        group: g,
+        lArm, rArm, lLeg, rLeg, bubble,
+        pathPts: pts,
+        pathLen: len,
+        t,
+        dir: Math.random() > 0.5 ? 1 : -1,
+        sideOff: offSide,
+        baseSpeed: 1.35 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        panicTimer: 0,
+        bubbleTimer: 0,
+        fleeX: 0,
+        fleeZ: 0,
+      });
+    }
+  }
+
+  _initBuses() {
+    const bPaths = this.walkData.bus_paths || [];
+    const routes = ['1  RINGSEND', '47  POOLBEG'];
+    for (let i = 0; i < bPaths.length && i < 2; i++) {
+      const pts = bPaths[i];
+      if (pts.length < 2) continue;
+      const mesh = createDublinBus(routes[i % routes.length]);
+      this.scene.add(mesh);
+      this.buses.push({
+        mesh,
+        pts,
+        len: polylineLength(pts),
+        t: i * 0.35 + 0.1,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 9.5 + i * 1.2,
+      });
+    }
+  }
+
+  _initDart() {
+    const dPts = this.walkData.dart_path;
+    if (!dPts || dPts.length < 2) return;
+    this.dart = createDartTrain();
+    this.dartPts = dPts;
+    this.dartLen = polylineLength(dPts);
+    this.dartY = this.walkData.dart_y || 10.48;
+    this.scene.add(this.dart);
+  }
+
+  scareRadius(originPos, radius = 62.0) {
+    let scared = 0;
+    for (const n of this.npcs) {
+      const dx = n.group.position.x - originPos.x;
+      const dz = n.group.position.z - originPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < radius) {
+        n.panicTimer = 4.2 + Math.random() * 2.5;
+        const inv = d > 0.1 ? 1 / d : 1;
+        n.fleeX = dx * inv;
+        n.fleeZ = dz * inv;
+        if (n.bubbleTimer <= 0 && this.activeBubbles < 5) {
+          n.bubble.visible = true;
+          n.bubbleTimer = 3.2;
+          this.activeBubbles += 1;
+        }
+        scared += 1;
+      }
+    }
+    return scared;
+  }
+
+  update(dt, trexPos, roarActive) {
+    let panickedCount = 0;
+
+    // 1. Pedestrians
+    for (const n of this.npcs) {
+      const dx = n.group.position.x - trexPos.x;
+      const dz = n.group.position.z - trexPos.z;
+      const d = Math.hypot(dx, dz);
+
+      const triggerDist = roarActive ? 62 : 28;
+      if (d < triggerDist) {
+        n.panicTimer = Math.max(n.panicTimer, 2.8);
+        const inv = d > 0.1 ? 1 / d : 1;
+        n.fleeX = dx * inv;
+        n.fleeZ = dz * inv;
+        if (n.bubbleTimer <= 0 && this.activeBubbles < 5 && Math.random() < dt * 2.0) {
+          n.bubble.visible = true;
+          n.bubbleTimer = 2.8 + Math.random();
+          this.activeBubbles += 1;
+        }
+      }
+
+      if (n.bubbleTimer > 0) {
+        n.bubbleTimer -= dt;
+        if (n.bubbleTimer <= 0) {
+          n.bubble.visible = false;
+          this.activeBubbles = Math.max(0, this.activeBubbles - 1);
+        }
+      }
+
+      if (n.panicTimer > 0) {
+        n.panicTimer -= dt;
+        panickedCount += 1;
+        const spd = 6.2;
+        const b = this.walkData.bounds;
+        n.group.position.x = Math.max(b.x_min + 6, Math.min(b.x_max - 6, n.group.position.x + n.fleeX * spd * dt));
+        n.group.position.z = Math.max(b.z_min + 6, Math.min(b.z_max - 6, n.group.position.z + n.fleeZ * spd * dt));
+        n.group.rotation.y = Math.atan2(-n.fleeX, -n.fleeZ);
+        n.phase += dt * 16.5;
+        n.lLeg.rotation.x = Math.sin(n.phase) * 0.85;
+        n.rLeg.rotation.x = -Math.sin(n.phase) * 0.85;
+        // Hands thrown up in classic Dublin panic!
+        n.lArm.rotation.x = -2.6 + Math.sin(n.phase * 1.3) * 0.35;
+        n.rArm.rotation.x = -2.6 - Math.sin(n.phase * 1.3) * 0.35;
+      } else {
+        n.t += (n.baseSpeed / n.pathLen) * n.dir * dt;
+        if (n.t > 1) { n.t = 1; n.dir = -1; }
+        else if (n.t < 0) { n.t = 0; n.dir = 1; }
+        const s = samplePolyline(n.pathPts, n.t);
+        const tx = s.x + s.tz * n.sideOff;
+        const tz = s.z - s.tx * n.sideOff;
+        // Smooth blend back onto sidewalk path after panic
+        n.group.position.x += (tx - n.group.position.x) * Math.min(1, dt * 1.8);
+        n.group.position.z += (tz - n.group.position.z) * Math.min(1, dt * 1.8);
+        n.group.rotation.y = Math.atan2(-s.tx * n.dir, -s.tz * n.dir);
+        n.phase += dt * 6.5;
+        n.lLeg.rotation.x = Math.sin(n.phase) * 0.45;
+        n.rLeg.rotation.x = -Math.sin(n.phase) * 0.45;
+        n.lArm.rotation.x = -Math.sin(n.phase) * 0.35;
+        n.rArm.rotation.x = Math.sin(n.phase) * 0.35;
+      }
+    }
+
+    // 2. Dublin Double-Decker Buses (brake politely if T-Rex is in the way!)
+    for (const b of this.buses) {
+      const distRex = Math.hypot(b.mesh.position.x - trexPos.x, b.mesh.position.z - trexPos.z);
+      if (distRex > 20.0) {
+        b.t += (b.speed / b.len) * b.dir * dt;
+        if (b.t > 1) { b.t = 1; b.dir = -1; }
+        else if (b.t < 0) { b.t = 0; b.dir = 1; }
+      }
+      const s = samplePolyline(b.pts, b.t);
+      b.mesh.position.set(s.x, this.groundY + 0.04, s.z);
+      b.mesh.rotation.y = Math.atan2(-s.tx * b.dir, -s.tz * b.dir);
+    }
+
+    // 3. Elevated DART Train crossing Barrow Street viaduct
+    if (this.dart) {
+      if (this.dartPause > 0) {
+        this.dartPause -= dt;
+      } else {
+        this.dartT += (18.5 / this.dartLen) * this.dartDir * dt;
+        if (this.dartT >= 0.96) {
+          this.dartT = 0.96;
+          this.dartDir = -1;
+          this.dartPause = 2.4;
+        } else if (this.dartT <= 0.04) {
+          this.dartT = 0.04;
+          this.dartDir = 1;
+          this.dartPause = 2.4;
+        }
+      }
+      const s = samplePolyline(this.dartPts, this.dartT);
+      this.dart.position.set(s.x, this.dartY, s.z);
+      this.dart.rotation.y = Math.atan2(-s.tx, -s.tz);
+    }
+
+    return panickedCount;
+  }
+}

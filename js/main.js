@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DinoAudio } from './audio.js';
+import { GoogleTRex } from './trex.js';
+import { DublinCrowdManager } from './npcs.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -12,13 +15,13 @@ const titleScreen = document.getElementById('title-screen');
 const btnPlay = document.getElementById('btn-play');
 const hud = document.getElementById('hud');
 const zoneLabel = document.getElementById('zone-label');
-const modeChip = document.getElementById('mode-chip');
+const panicChip = document.getElementById('panic-chip');
 const discoveryPill = document.getElementById('discovery-pill');
-const btnMode = document.getElementById('btn-mode');
+const btnRoar = document.getElementById('btn-roar');
+const btnSkin = document.getElementById('btn-skin');
 const btnTime = document.getElementById('btn-time');
 const btnPlaces = document.getElementById('btn-places');
-const btnTouch = document.getElementById('btn-touch');
-const crosshair = document.getElementById('crosshair');
+const btnMute = document.getElementById('btn-mute');
 const toastBanner = document.getElementById('toast-banner');
 const toastTitle = document.getElementById('toast-title');
 const toastSub = document.getElementById('toast-sub');
@@ -32,76 +35,40 @@ const btnClosePlaces = document.getElementById('btn-close-places');
 const touchUi = document.getElementById('touch-ui');
 const joyZone = document.getElementById('joy-zone');
 const joyKnob = document.getElementById('joy-knob');
-const btnUp = document.getElementById('t-up');
-const btnDown = document.getElementById('t-down');
+const btnTRoar = document.getElementById('t-roar');
+const btnTJump = document.getElementById('t-jump');
 
 // ---------------------------------------------------------------------------
-// Lighting / Time-of-Day Presets
+// Time-of-Day Presets
 // ---------------------------------------------------------------------------
 const TIME_PRESETS = [
   {
-    id: 'morning',
-    label: '☀ MORNING',
-    sky: 0x7fb4e6,
-    fog: 0xaacae8,
-    fogDensity: 0.00145,
-    sunColor: 0xfff3de,
-    sunIntensity: 2.85,
-    sunPos: [190, 175, -130],
-    hemiSky: 0x99ccff,
-    hemiGround: 0x565249,
-    hemiIntensity: 1.05,
-    exposure: 1.08,
-    emissiveBoost: 0.7,
-    waterColor: 0x0b2c38,
+    id: 'morning', label: '☀ MORNING',
+    sky: 0x7ab2e8, fog: 0xaacae8, fogDensity: 0.00135,
+    sunColor: 0xfff3de, sunIntensity: 2.9, sunPos: [190, 175, -130],
+    hemiSky: 0xa2d0ff, hemiGround: 0x5c574d, hemiIntensity: 1.08,
+    exposure: 1.08, emissiveBoost: 0.75, waterColor: 0x0c3040,
   },
   {
-    id: 'golden',
-    label: '🌇 GOLDEN',
-    sky: 0xe39b66,
-    fog: 0xdca178,
-    fogDensity: 0.00175,
-    sunColor: 0xffb36c,
-    sunIntensity: 3.1,
-    sunPos: [-240, 82, 130],
-    hemiSky: 0xffc69c,
-    hemiGround: 0x45352d,
-    hemiIntensity: 0.88,
-    exposure: 1.05,
-    emissiveBoost: 1.15,
-    waterColor: 0x162b33,
+    id: 'golden', label: '🌇 GOLDEN',
+    sky: 0xe39b66, fog: 0xdca178, fogDensity: 0.00165,
+    sunColor: 0xffb36c, sunIntensity: 3.15, sunPos: [-240, 82, 130],
+    hemiSky: 0xffc69c, hemiGround: 0x45352d, hemiIntensity: 0.90,
+    exposure: 1.05, emissiveBoost: 1.25, waterColor: 0x162e36,
   },
   {
-    id: 'overcast',
-    label: '☁ OVERCAST',
-    sky: 0xb0bcc6,
-    fog: 0xb7c2cb,
-    fogDensity: 0.00215,
-    sunColor: 0xe6edf5,
-    sunIntensity: 1.15,
-    sunPos: [110, 210, 90],
-    hemiSky: 0xd6dfe8,
-    hemiGround: 0x626669,
-    hemiIntensity: 1.55,
-    exposure: 1.0,
-    emissiveBoost: 0.9,
-    waterColor: 0x1d2d34,
+    id: 'overcast', label: '☁ OVERCAST',
+    sky: 0xb0bcc6, fog: 0xb7c2cb, fogDensity: 0.0020,
+    sunColor: 0xe6edf5, sunIntensity: 1.2, sunPos: [110, 210, 90],
+    hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
+    exposure: 1.02, emissiveBoost: 0.95, waterColor: 0x1e2f36,
   },
   {
-    id: 'night',
-    label: '🌙 NIGHT',
-    sky: 0x0b1526,
-    fog: 0x0f1c31,
-    fogDensity: 0.0021,
-    sunColor: 0x7ba8e8,
-    sunIntensity: 0.65,
-    sunPos: [-120, 160, 110],
-    hemiSky: 0x3b5880,
-    hemiGround: 0x201d1c,
-    hemiIntensity: 0.62,
-    exposure: 1.18,
-    emissiveBoost: 3.6,
-    waterColor: 0x050e17,
+    id: 'night', label: '🌙 NIGHT',
+    sky: 0x0b1526, fog: 0x0f1c31, fogDensity: 0.0020,
+    sunColor: 0x7ba8e8, sunIntensity: 0.70, sunPos: [-120, 160, 110],
+    hemiSky: 0x3b5880, hemiGround: 0x201d1c, hemiIntensity: 0.65,
+    exposure: 1.22, emissiveBoost: 3.8, waterColor: 0x050e17,
   },
 ];
 
@@ -121,18 +88,17 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1800);
-camera.rotation.order = 'YXZ';
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 1900);
 
-const hemiLight = new THREE.HemisphereLight(0x99ccff, 0x565249, 1.05);
+const hemiLight = new THREE.HemisphereLight(0xa2d0ff, 0x5c574d, 1.08);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff3de, 2.85);
+const sunLight = new THREE.DirectionalLight(0xfff3de, 2.9);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 520;
-const shadowHalf = 135;
+sunLight.shadow.camera.far = 560;
+const shadowHalf = 155;
 sunLight.shadow.camera.left = -shadowHalf;
 sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf;
@@ -142,57 +108,57 @@ sunLight.shadow.normalBias = 0.05;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-// Subtle atmospheric sky dome gradient
-const skyGeo = new THREE.SphereGeometry(1200, 24, 16);
+// Sky dome gradient
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   uniforms: {
-    topColor: { value: new THREE.Color(0x2f6cb0) },
+    topColor: { value: new THREE.Color(0x2d6cb0) },
     horizonColor: { value: new THREE.Color(0xbad4ed) },
     bottomColor: { value: new THREE.Color(0x708496) },
   },
   vertexShader: `
-    varying vec3 vWorldPosition;
-    void main() {
-      vec4 wp = modelMatrix * vec4(position, 1.0);
-      vWorldPosition = wp.xyz;
-      gl_Position = projectionMatrix * viewMatrix * wp;
-    }
+    varying vec3 vWP;
+    void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }
   `,
   fragmentShader: `
-    uniform vec3 topColor;
-    uniform vec3 horizonColor;
-    uniform vec3 bottomColor;
-    varying vec3 vWorldPosition;
+    uniform vec3 topColor, horizonColor, bottomColor;
+    varying vec3 vWP;
     void main() {
-      float h = normalize(vWorldPosition).y;
-      vec3 col = h >= 0.0
-        ? mix(horizonColor, topColor, pow(h, 0.55))
-        : mix(horizonColor, bottomColor, pow(-h, 0.6));
-      gl_FragColor = vec4(col, 1.0);
+      float h = normalize(vWP).y;
+      vec3 c = h >= 0.0 ? mix(horizonColor, topColor, pow(h, 0.55)) : mix(horizonColor, bottomColor, pow(-h, 0.6));
+      gl_FragColor = vec4(c, 1.0);
     }
   `,
 });
-const skyDome = new THREE.Mesh(skyGeo, skyMat);
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 24, 16), skyMat);
 scene.add(skyDome);
 
 // ---------------------------------------------------------------------------
 // State
 // ---------------------------------------------------------------------------
+const audio = new DinoAudio();
+const trex = new GoogleTRex();
+scene.add(trex.root);
+
+let crowd = null;
 let walkData = null;
 let loadedEmissives = [];
 let waterMaterials = [];
-let state = 'loading'; // 'loading' | 'title' | 'playing'
+let shockwaves = [];
+
+let state = 'loading';
 let timeIdx = 0;
-let mode = 'walk'; // 'walk' | 'fly'
-let playerPos = new THREE.Vector3(-25.5, 6.44, 88.0);
-let yaw = -0.10;
-let pitch = 0.14;
-let velY = 0;
-let onGround = true;
-let walkBobPhase = 0;
-let orbitAngle = 0.65;
+let rexPos = new THREE.Vector3(-25.5, 4.82, 88.0);
+let rexYaw = -0.10;
+let rexVelY = 0;
+let grounded = true;
+let rexSpeed = 0;
+let camYaw = -0.10;
+let camPitch = 0.28;
+let camDist = 40.0;
+let shakeAmount = 0;
+let titleAngle = 0.55;
 let visited = new Set();
 let discoverableCount = 7;
 let minimapMode = 'sat';
@@ -200,55 +166,52 @@ let minimapImgSat = null;
 let minimapImgOsm = null;
 let toastTimer = null;
 
-// Input state
+// Input
 const keys = {};
 let isDragging = false;
-let lastPointerX = 0;
-let lastPointerY = 0;
-let joyActive = false;
-let joyId = null;
-let joyVec = { x: 0, y: 0 };
-let touchUp = false;
-let touchDown = false;
-let touchLookId = null;
-let touchLookLastX = 0;
-let touchLookLastY = 0;
+let lastPX = 0, lastPY = 0;
+let joyActive = false, joyId = null, joyVec = { x: 0, y: 0 };
+let touchLookId = null, touchLX = 0, touchLY = 0;
 
 // ---------------------------------------------------------------------------
-// Time-of-Day Switching
+// Shockwave / Dust / Water Splash Rings
 // ---------------------------------------------------------------------------
-function applyTimePreset(idx) {
-  timeIdx = (idx + TIME_PRESETS.length) % TIME_PRESETS.length;
-  const p = TIME_PRESETS[timeIdx];
-  btnTime.textContent = p.label;
-  scene.background.setHex(p.sky);
-  scene.fog.color.setHex(p.fog);
-  scene.fog.density = p.fogDensity;
+function spawnRing(x, y, z, color = 0xddd4c2, maxScale = 22.0, dur = 0.65) {
+  const geo = new THREE.RingGeometry(0.9, 1.5, 28);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y + 0.15, z);
+  scene.add(m);
+  shockwaves.push({ mesh: m, mat, t: 0, dur, maxScale });
+}
 
-  sunLight.color.setHex(p.sunColor);
-  sunLight.intensity = p.sunIntensity;
-  hemiLight.color.setHex(p.hemiSky);
-  hemiLight.groundColor.setHex(p.hemiGround);
-  hemiLight.intensity = p.hemiIntensity;
-  renderer.toneMappingExposure = p.exposure;
-
-  const horizon = new THREE.Color(p.fog);
-  const top = new THREE.Color(p.sky).multiplyScalar(p.id === 'night' ? 0.55 : 0.72);
-  skyMat.uniforms.horizonColor.value.copy(horizon);
-  skyMat.uniforms.topColor.value.copy(top);
-  skyMat.uniforms.bottomColor.value.copy(horizon).multiplyScalar(0.5);
-
-  for (const m of loadedEmissives) {
-    m.emissiveIntensity = p.emissiveBoost;
-  }
-  for (const wm of waterMaterials) {
-    wm.color.setHex(p.waterColor);
-    wm.roughness = p.id === 'night' ? 0.04 : 0.08;
+function updateShockwaves(dt) {
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    sw.t += dt;
+    const f = sw.t / sw.dur;
+    if (f >= 1) {
+      scene.remove(sw.mesh);
+      sw.mesh.geometry.dispose();
+      sw.mat.dispose();
+      shockwaves.splice(i, 1);
+      continue;
+    }
+    const sc = 1 + f * sw.maxScale;
+    sw.mesh.scale.set(sc, 1, sc);
+    sw.mat.opacity = 0.72 * (1 - f);
   }
 }
 
 // ---------------------------------------------------------------------------
-// Geometry Collision (2D Circle vs OSM Polygon Walls + Canal Quays)
+// Collision Helpers
 // ---------------------------------------------------------------------------
 function pointInPoly(x, z, poly) {
   let inside = false;
@@ -262,85 +225,98 @@ function pointInPoly(x, z, poly) {
   return inside;
 }
 
-function isBlockedWalk(x, z, radius = 0.65) {
+function isInWater(x, z) {
   if (!walkData) return false;
-  const b = walkData.bounds;
-  if (x < b.x_min + 2 || x > b.x_max - 2 || z < b.z_min + 2 || z > b.z_max - 2) {
-    return true;
-  }
-  const offsets = [
-    [0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius],
-  ];
-  for (const c of walkData.colliders) {
-    const a = c.aabb;
-    if (x + radius < a[0] || x - radius > a[1] || z + radius < a[2] || z - radius > a[3]) continue;
-    for (const [ox, oz] of offsets) {
-      if (pointInPoly(x + ox, z + oz, c.poly)) return true;
-    }
-  }
   for (const w of walkData.water_zones) {
     const a = w.aabb;
+    if (x >= a[0] && x <= a[1] && z >= a[2] && z <= a[3] && pointInPoly(x, z, w.poly)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isBlockedTall(x, z, radius = 3.2) {
+  if (!walkData) return false;
+  const b = walkData.bounds;
+  if (x < b.x_min + 6 || x > b.x_max - 6 || z < b.z_min + 6 || z > b.z_max - 6) return true;
+  const offs = [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]];
+  for (const c of (walkData.tall_colliders || [])) {
+    const a = c.aabb;
     if (x + radius < a[0] || x - radius > a[1] || z + radius < a[2] || z - radius > a[3]) continue;
-    for (const [ox, oz] of offsets) {
-      if (pointInPoly(x + ox, z + oz, w.poly)) return true;
+    for (const [ox, oz] of offs) {
+      if (pointInPoly(x + ox, z + oz, c.poly)) return true;
     }
   }
   return false;
 }
 
 // ---------------------------------------------------------------------------
-// Landmarks, Discovery & Fast Travel
+// Actions: Roar, Jump, Time, Skin, Teleport
 // ---------------------------------------------------------------------------
+function doRoar() {
+  audio.unlock();
+  audio.playRoar();
+  trex.triggerRoar();
+  shakeAmount = Math.max(shakeAmount, 0.85);
+  spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, 0xea4335, 36.0, 0.85);
+  if (crowd) {
+    const n = crowd.scareRadius(rexPos, 68.0);
+    if (n > 0) showToast('ROOOOAAR!', `Startled ${n} Dubliners across Grand Canal Dock!`);
+  }
+}
+
+function doJump() {
+  if (!grounded) return;
+  audio.unlock();
+  rexVelY = 14.2;
+  grounded = false;
+}
+
+function applyTimePreset(idx) {
+  timeIdx = (idx + TIME_PRESETS.length) % TIME_PRESETS.length;
+  const p = TIME_PRESETS[timeIdx];
+  btnTime.textContent = p.label;
+  scene.background.setHex(p.sky);
+  scene.fog.color.setHex(p.fog);
+  scene.fog.density = p.fogDensity;
+  sunLight.color.setHex(p.sunColor);
+  sunLight.intensity = p.sunIntensity;
+  hemiLight.color.setHex(p.hemiSky);
+  hemiLight.groundColor.setHex(p.hemiGround);
+  hemiLight.intensity = p.hemiIntensity;
+  renderer.toneMappingExposure = p.exposure;
+  skyMat.uniforms.horizonColor.value.setHex(p.fog);
+  skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.id === 'night' ? 0.55 : 0.72);
+  skyMat.uniforms.bottomColor.value.setHex(p.fog).multiplyScalar(0.5);
+  for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
+  for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
+}
+
 function showToast(title, sub) {
   toastTitle.textContent = title;
   toastSub.textContent = sub;
   toastBanner.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 3600);
+  toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 3200);
 }
 
-function markVisited(lm, silent = false) {
-  if (!lm || !lm.discoverable) return;
-  if (visited.has(lm.id)) return;
+function markVisited(lm) {
+  if (!lm || !lm.discoverable || visited.has(lm.id)) return;
   visited.add(lm.id);
-  discoveryPill.textContent = `DISCOVERED ${visited.size} / ${discoverableCount}`;
-  if (!silent) {
-    showToast(`DISCOVERED: ${lm.title.toUpperCase()}`, lm.subtitle);
-  }
+  discoveryPill.textContent = `VISITED ${visited.size} / ${discoverableCount}`;
+  showToast(`DISCOVERED: ${lm.title.toUpperCase()}`, lm.subtitle);
   renderPlacesList();
 }
 
-function setMode(nextMode) {
-  mode = nextMode;
-  if (mode === 'walk') {
-    btnMode.textContent = '✈ FLY';
-    btnMode.classList.remove('active');
-    const minEye = walkData ? walkData.ground_y + walkData.eye_height : 6.44;
-    if (playerPos.y < minEye || playerPos.y > minEye + 25) {
-      playerPos.y = minEye;
-    }
-    velY = 0;
-    // Gently push out if currently inside a wall/water when switching from fly->walk
-    if (isBlockedWalk(playerPos.x, playerPos.z, 0.5)) {
-      const lm = walkData.landmarks[0];
-      playerPos.set(lm.pos[0], lm.pos[1], lm.pos[2]);
-    }
-  } else {
-    btnMode.textContent = '🚶 WALK';
-    btnMode.classList.add('active');
-    if (playerPos.y < 14) playerPos.y = Math.max(playerPos.y + 8, 16);
-  }
-}
-
 function teleportTo(lm) {
-  playerPos.set(lm.pos[0], lm.pos[1], lm.pos[2]);
-  yaw = lm.yaw;
-  pitch = lm.pitch;
-  velY = 0;
-  onGround = true;
-  setMode(lm.mode || 'walk');
+  rexPos.set(lm.pos[0], isInWater(lm.pos[0], lm.pos[2]) ? walkData.water_y : walkData.ground_y + 0.14, lm.pos[2]);
+  rexYaw = lm.yaw;
+  camYaw = lm.yaw;
+  rexVelY = 0;
+  grounded = true;
   zoneLabel.textContent = lm.title.toUpperCase();
-  markVisited(lm, false);
+  markVisited(lm);
   placesDrawer.classList.add('hidden');
 }
 
@@ -351,13 +327,12 @@ function renderPlacesList() {
     const btn = document.createElement('button');
     btn.className = 'place-item';
     const isVis = visited.has(lm.id);
-    const badgeTxt = lm.mode === 'fly' ? 'DRONE' : (isVis ? '✓ VISITED' : 'JUMP');
     btn.innerHTML = `
       <div>
         <div class="place-name">${lm.title}</div>
         <div class="place-sub">${lm.subtitle}</div>
       </div>
-      <span class="place-badge ${isVis ? 'visited' : ''}">${badgeTxt}</span>
+      <span class="place-badge ${isVis ? 'visited' : ''}">${isVis ? '✓ VISITED' : 'STOMP'}</span>
     `;
     btn.addEventListener('click', () => teleportTo(lm));
     placesList.appendChild(btn);
@@ -365,7 +340,7 @@ function renderPlacesList() {
 }
 
 // ---------------------------------------------------------------------------
-// Minimap Renderer
+// Minimap (Shows T-Rex, NPCs, Buses, DART train & Landmarks!)
 // ---------------------------------------------------------------------------
 function drawMinimap() {
   if (!walkData) return;
@@ -375,12 +350,8 @@ function drawMinimap() {
   ctx.clearRect(0, 0, w, h);
 
   const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
-  if (img && img.complete && img.naturalWidth > 0) {
-    ctx.drawImage(img, 0, 0, w, h);
-  } else {
-    ctx.fillStyle = '#182430';
-    ctx.fillRect(0, 0, w, h);
-  }
+  if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, 0, 0, w, h);
+  else { ctx.fillStyle = '#182430'; ctx.fillRect(0, 0, w, h); }
 
   const b = walkData.bounds;
   const toPx = (x, z) => [
@@ -388,39 +359,48 @@ function drawMinimap() {
     ((z - b.z_min) / (b.z_max - b.z_min)) * h,
   ];
 
-  // Landmarks pins
-  for (const lm of walkData.landmarks) {
-    if (!lm.discoverable) continue;
-    const [px, py] = toPx(lm.pos[0], lm.pos[2]);
-    ctx.beginPath();
-    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = visited.has(lm.id) ? '#f2b134' : '#4cd4f7';
-    ctx.fill();
-    ctx.lineWidth = 1.2;
-    ctx.strokeStyle = '#09121a';
-    ctx.stroke();
+  // Live Dubliners (tiny pale dots / red when panicked!)
+  if (crowd) {
+    for (const n of crowd.npcs) {
+      const [nx, ny] = toPx(n.group.position.x, n.group.position.z);
+      ctx.fillStyle = n.panicTimer > 0 ? '#ff4444' : 'rgba(255,255,255,0.75)';
+      ctx.fillRect(nx - 1, ny - 1, 2.2, 2.2);
+    }
+    // DART train green bar
+    if (crowd.dart) {
+      const [dx, dy] = toPx(crowd.dart.position.x, crowd.dart.position.z);
+      ctx.fillStyle = '#34d399';
+      ctx.beginPath(); ctx.arc(dx, dy, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    // Buses yellow squares
+    for (const bus of crowd.buses) {
+      const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(bx - 2.5, by - 2.5, 5, 5);
+    }
   }
 
-  // Player cone + dot (forward vector = -sin(yaw), -cos(yaw))
-  const [px, py] = toPx(playerPos.x, playerPos.z);
-  const fx = -Math.sin(yaw);
-  const fz = -Math.cos(yaw);
-  const ang = Math.atan2(fz, fx);
+  // Landmarks
+  for (const lm of walkData.landmarks) {
+    const [lx, ly] = toPx(lm.pos[0], lm.pos[2]);
+    ctx.beginPath(); ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = visited.has(lm.id) ? '#f2b134' : '#4cd4f7';
+    ctx.fill();
+  }
 
+  // Giant T-Rex marker + facing cone
+  const [px, py] = toPx(rexPos.x, rexPos.z);
+  const fx = -Math.sin(rexYaw), fz = -Math.cos(rexYaw);
+  const ang = Math.atan2(fz, fx);
   ctx.beginPath();
   ctx.moveTo(px, py);
-  ctx.arc(px, py, 22, ang - 0.52, ang + 0.52);
+  ctx.arc(px, py, 18, ang - 0.55, ang + 0.55);
   ctx.closePath();
-  ctx.fillStyle = 'rgba(44, 177, 120, 0.34)';
+  ctx.fillStyle = 'rgba(234, 67, 53, 0.35)';
   ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(px, py, 5, 0, Math.PI * 2);
-  ctx.fillStyle = '#2cb178';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
+  ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#ea4335'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
 }
 
 // ---------------------------------------------------------------------------
@@ -429,151 +409,100 @@ function drawMinimap() {
 window.addEventListener('keydown', (e) => {
   const code = e.code;
   keys[code] = true;
-
-  if (state === 'title' && (code === 'Space' || code === 'Enter')) {
-    e.preventDefault();
-    enterDublin();
-    return;
-  }
+  if (state === 'title' && (code === 'Space' || code === 'Enter')) { e.preventDefault(); enterDublin(); return; }
   if (state !== 'playing') return;
 
-  if (code === 'KeyV') setMode(mode === 'walk' ? 'fly' : 'walk');
+  if (code === 'Space') { e.preventDefault(); doJump(); }
+  else if (code === 'KeyR') doRoar();
+  else if (code === 'KeyG') {
+    const sk = trex.toggleSkin();
+    btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
+  }
   else if (code === 'KeyT') applyTimePreset(timeIdx + 1);
   else if (code === 'KeyF') placesDrawer.classList.toggle('hidden');
-  else if (code === 'KeyM') touchUi.classList.toggle('hidden');
+  else if (code === 'KeyN') toggleMute();
   else if (code === 'Escape') placesDrawer.classList.add('hidden');
 });
-
-window.addEventListener('keyup', (e) => {
-  keys[e.code] = false;
-});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
 canvas.addEventListener('mousedown', (e) => {
-  if (state !== 'playing') return;
-  if (e.button === 0) {
-    isDragging = true;
-    lastPointerX = e.clientX;
-    lastPointerY = e.clientY;
-  }
+  if (state !== 'playing' || e.button !== 0) return;
+  audio.unlock();
+  isDragging = true; lastPX = e.clientX; lastPY = e.clientY;
 });
-
-canvas.addEventListener('dblclick', () => {
-  if (state === 'playing' && canvas.requestPointerLock) {
-    canvas.requestPointerLock();
-  }
-});
-
 window.addEventListener('mouseup', () => { isDragging = false; });
-
 window.addEventListener('mousemove', (e) => {
-  if (state !== 'playing') return;
-  if (document.pointerLockElement === canvas) {
-    yaw -= e.movementX * 0.0024;
-    pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0022, -1.42, 1.42);
-  } else if (isDragging) {
-    const dx = e.clientX - lastPointerX;
-    const dy = e.clientY - lastPointerY;
-    lastPointerX = e.clientX;
-    lastPointerY = e.clientY;
-    yaw -= dx * 0.0042;
-    pitch = THREE.MathUtils.clamp(pitch - dy * 0.0038, -1.42, 1.42);
-  }
+  if (state !== 'playing' || !isDragging) return;
+  camYaw -= (e.clientX - lastPX) * 0.0055;
+  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.06, 1.15);
+  lastPX = e.clientX; lastPY = e.clientY;
 });
-
-document.addEventListener('pointerlockchange', () => {
-  crosshair.classList.toggle('hidden', document.pointerLockElement !== canvas);
-});
-
-// Touch look on right half of canvas
-canvas.addEventListener('touchstart', (e) => {
-  if (state !== 'playing') return;
-  for (const t of e.changedTouches) {
-    if (touchLookId === null) {
-      touchLookId = t.identifier;
-      touchLookLastX = t.clientX;
-      touchLookLastY = t.clientY;
-    }
-  }
+canvas.addEventListener('wheel', (e) => {
+  camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 18.0, 125.0);
 }, { passive: true });
 
+// Touch orbit on right canvas
+canvas.addEventListener('touchstart', (e) => {
+  if (state !== 'playing') return;
+  audio.unlock();
+  for (const t of e.changedTouches) {
+    if (touchLookId === null) { touchLookId = t.identifier; touchLX = t.clientX; touchLY = t.clientY; }
+  }
+}, { passive: true });
 canvas.addEventListener('touchmove', (e) => {
   if (state !== 'playing') return;
   for (const t of e.changedTouches) {
     if (t.identifier === touchLookId) {
-      const dx = t.clientX - touchLookLastX;
-      const dy = t.clientY - touchLookLastY;
-      touchLookLastX = t.clientX;
-      touchLookLastY = t.clientY;
-      yaw -= dx * 0.0052;
-      pitch = THREE.MathUtils.clamp(pitch - dy * 0.0045, -1.38, 1.38);
+      camYaw -= (t.clientX - touchLX) * 0.006;
+      camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005, 0.06, 1.15);
+      touchLX = t.clientX; touchLY = t.clientY;
     }
   }
 }, { passive: true });
-
-const endTouchLook = (e) => {
-  for (const t of e.changedTouches) {
-    if (t.identifier === touchLookId) touchLookId = null;
-  }
-};
+const endTouchLook = (e) => { for (const t of e.changedTouches) if (t.identifier === touchLookId) touchLookId = null; };
 canvas.addEventListener('touchend', endTouchLook, { passive: true });
 canvas.addEventListener('touchcancel', endTouchLook, { passive: true });
 
-// Virtual joystick
-function updateJoy(clientX, clientY) {
+// Joystick
+function updateJoy(cx0, cy0) {
   const rect = joyZone.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const maxR = 42;
-  let dx = clientX - cx;
-  let dy = clientY - cy;
-  const d = Math.hypot(dx, dy);
-  if (d > maxR) {
-    dx = (dx / d) * maxR;
-    dy = (dy / d) * maxR;
-  }
+  let dx = cx0 - (rect.left + rect.width / 2);
+  let dy = cy0 - (rect.top + rect.height / 2);
+  const maxR = 42, d = Math.hypot(dx, dy);
+  if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
   joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-  joyVec.x = dx / maxR;
-  joyVec.y = dy / maxR;
+  joyVec.x = dx / maxR; joyVec.y = dy / maxR;
 }
-
 joyZone.addEventListener('touchstart', (e) => {
-  e.stopPropagation();
-  const t = e.changedTouches[0];
-  joyActive = true;
-  joyId = t.identifier;
-  updateJoy(t.clientX, t.clientY);
+  e.stopPropagation(); audio.unlock();
+  const t = e.changedTouches[0]; joyActive = true; joyId = t.identifier; updateJoy(t.clientX, t.clientY);
 }, { passive: false });
-
 joyZone.addEventListener('touchmove', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  for (const t of e.changedTouches) {
-    if (t.identifier === joyId) updateJoy(t.clientX, t.clientY);
-  }
+  e.preventDefault(); e.stopPropagation();
+  for (const t of e.changedTouches) if (t.identifier === joyId) updateJoy(t.clientX, t.clientY);
 }, { passive: false });
-
-const resetJoy = () => {
-  joyActive = false;
-  joyId = null;
-  joyVec.x = 0;
-  joyVec.y = 0;
-  joyKnob.style.transform = 'translate(-50%, -50%)';
-};
+const resetJoy = () => { joyActive = false; joyId = null; joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
 joyZone.addEventListener('touchend', resetJoy);
 joyZone.addEventListener('touchcancel', resetJoy);
 
-btnUp.addEventListener('touchstart', (e) => { e.preventDefault(); touchUp = true; });
-btnUp.addEventListener('touchend', () => { touchUp = false; });
-btnDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown = true; });
-btnDown.addEventListener('touchend', () => { touchDown = false; });
+btnTRoar.addEventListener('touchstart', (e) => { e.preventDefault(); doRoar(); });
+btnTJump.addEventListener('touchstart', (e) => { e.preventDefault(); doJump(); });
 
-// UI buttons
+function toggleMute() {
+  audio.setMuted(!audio.muted);
+  btnMute.textContent = audio.muted ? '🔇' : '🔊';
+}
+
 btnPlay.addEventListener('click', enterDublin);
-btnMode.addEventListener('click', () => setMode(mode === 'walk' ? 'fly' : 'walk'));
+btnRoar.addEventListener('click', doRoar);
+btnSkin.addEventListener('click', () => {
+  const sk = trex.toggleSkin();
+  btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
+});
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
 btnPlaces.addEventListener('click', () => placesDrawer.classList.toggle('hidden'));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));
-btnTouch.addEventListener('click', () => touchUi.classList.toggle('hidden'));
+btnMute.addEventListener('click', toggleMute);
 minimapWrap.addEventListener('click', () => {
   minimapMode = minimapMode === 'sat' ? 'osm' : 'sat';
   minimapTag.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP';
@@ -586,54 +515,44 @@ window.addEventListener('resize', () => {
 });
 
 function enterDublin() {
+  audio.unlock();
   state = 'playing';
   titleScreen.classList.add('hidden');
   hud.classList.remove('hidden');
-  if (window.matchMedia('(pointer: coarse)').matches) {
-    touchUi.classList.remove('hidden');
-  }
+  if (window.matchMedia('(pointer: coarse)').matches) touchUi.classList.remove('hidden');
   const spawn = walkData.landmarks[0];
-  playerPos.set(spawn.pos[0], spawn.pos[1], spawn.pos[2]);
-  yaw = spawn.yaw;
-  pitch = spawn.pitch;
-  setMode('walk');
-  markVisited(spawn, false);
+  rexPos.set(spawn.pos[0], walkData.ground_y + 0.14, spawn.pos[2]);
+  rexYaw = spawn.yaw;
+  camYaw = spawn.yaw;
+  markVisited(spawn);
+  doRoar();
 }
 
 // ---------------------------------------------------------------------------
-// Load Data & 3D City GLB
+// Init & Asset Streaming
 // ---------------------------------------------------------------------------
 async function init() {
   try {
-    loadStatus.textContent = 'Loading Dublin map data…';
     const resp = await fetch('./data/walk_data.json');
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
     discoverableCount = walkData.landmarks.filter((l) => l.discoverable).length;
-    discoveryPill.textContent = `DISCOVERED 0 / ${discoverableCount}`;
+    discoveryPill.textContent = `VISITED 0 / ${discoverableCount}`;
     renderPlacesList();
 
-    minimapImgSat = new Image();
-    minimapImgSat.src = './assets/maps/minimap_sat.jpg';
-    minimapImgOsm = new Image();
-    minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
+    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg';
+    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
 
     const loader = new GLTFLoader();
-    const tileUrl = walkData.tiles[0].url;
-
     const gltf = await new Promise((resolve, reject) => {
       loader.load(
-        tileUrl,
+        walkData.tiles[0].url,
         resolve,
         (xhr) => {
           if (xhr.lengthComputable && xhr.total > 0) {
             const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
             loadBar.style.width = `${pct}%`;
-            const mb = (xhr.loaded / (1024 * 1024)).toFixed(1);
-            const tot = (xhr.total / (1024 * 1024)).toFixed(1);
-            loadStatus.textContent = `Streaming Google HQ & Grand Canal Dock… ${pct}% (${mb} / ${tot} MB)`;
-          } else {
-            loadStatus.textContent = `Streaming 3D city… ${(xhr.loaded / (1024 * 1024)).toFixed(1)} MB`;
+            loadStatus.textContent = `Loading upgraded Dublin 3D… ${pct}% (${(xhr.loaded/1048576).toFixed(1)} / ${(xhr.total/1048576).toFixed(1)} MB)`;
           }
         },
         reject
@@ -644,178 +563,193 @@ async function init() {
     city.traverse((child) => {
       if (!child.isMesh) return;
       const nm = (child.name || '').toLowerCase();
-      child.castShadow = !nm.includes('terrain') && !nm.includes('water') && !nm.includes('road') && !nm.includes('sidewalk') && !nm.includes('marking');
+      child.castShadow = !nm.includes('terrain') && !nm.includes('water') && !nm.includes('road') && !nm.includes('sidewalk') && !nm.includes('marking') && !nm.includes('yellow') && !nm.includes('cycle');
       child.receiveShadow = true;
-
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
         if (!m) continue;
         const mn = (m.name || '').toLowerCase();
         if (mn.includes('water') && !mn.includes('waterways')) {
-          m.metalness = 0.28;
-          m.roughness = 0.08;
-          waterMaterials.push(m);
+          m.metalness = 0.28; m.roughness = 0.08; waterMaterials.push(m);
         } else if (mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb')) {
-          m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost;
-          loadedEmissives.push(m);
+          m.emissiveIntensity = TIME_PRESETS[0].emissiveBoost; loadedEmissives.push(m);
         } else if (mn.includes('skybridge_tealglass')) {
-          m.transparent = true;
-          m.opacity = 0.62;
-          m.depthWrite = false;
+          m.transparent = true; m.opacity = 0.62; m.depthWrite = false;
         }
       }
     });
-
     scene.add(city);
-    applyTimePreset(0);
 
+    // Spawn Dublin NPCs, Double-Decker Buses & Elevated DART Train!
+    crowd = new DublinCrowdManager(scene, walkData);
+
+    // Place Giant T-Rex on Barrow St for live title screen orbit
+    const sp = walkData.landmarks[0];
+    rexPos.set(sp.pos[0], walkData.ground_y + 0.14, sp.pos[2]);
+    trex.root.position.copy(rexPos);
+    trex.root.rotation.y = sp.yaw;
+
+    applyTimePreset(0);
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ready!';
     setTimeout(() => {
       loadingScreen.classList.add('hidden');
       titleScreen.classList.remove('hidden');
       state = 'title';
-    }, 220);
+    }, 200);
   } catch (err) {
     console.error(err);
-    loadStatus.textContent = `Failed to load Dublin 3D: ${err.message}`;
+    loadStatus.textContent = `Load error: ${err.message}`;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Main Update Loop
+// Main Loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
 
-function updateShadowFollow() {
+function updateShadowFollow(tx, tz) {
   const p = TIME_PRESETS[timeIdx];
-  const tx = playerPos.x;
-  const tz = playerPos.z;
-  sunLight.target.position.set(tx, 6, tz);
+  sunLight.target.position.set(tx, 8, tz);
   sunLight.position.set(tx + p.sunPos[0] * 0.85, p.sunPos[1], tz + p.sunPos[2] * 0.85);
 }
 
-function updatePlayer(dt) {
-  // Keyboard turn (handy on laptop trackpads)
-  if (keys.KeyQ) yaw += 1.65 * dt;
-  if (keys.KeyE) yaw -= 1.65 * dt;
+function updateGame(dt) {
+  if (keys.KeyQ) camYaw += 1.9 * dt;
+  if (keys.KeyE) camYaw -= 1.9 * dt;
 
-  // Forward / Right vectors in XZ plane
-  const fwdX = -Math.sin(yaw);
-  const fwdZ = -Math.cos(yaw);
-  const rightX = Math.cos(yaw);
-  const rightZ = -Math.sin(yaw);
+  // Camera-relative movement direction
+  const fwdX = -Math.sin(camYaw);
+  const fwdZ = -Math.cos(camYaw);
+  const rightX = Math.cos(camYaw);
+  const rightZ = -Math.sin(camYaw);
 
-  let inFwd = 0;
-  let inRight = 0;
-  if (keys.KeyW || keys.ArrowUp) inFwd += 1;
-  if (keys.KeyS || keys.ArrowDown) inFwd -= 1;
-  if (keys.KeyD || keys.ArrowRight) inRight += 1;
-  if (keys.KeyA || keys.ArrowLeft) inRight -= 1;
+  let inF = 0, inR = 0;
+  if (keys.KeyW || keys.ArrowUp) inF += 1;
+  if (keys.KeyS || keys.ArrowDown) inF -= 1;
+  if (keys.KeyD || keys.ArrowRight) inR += 1;
+  if (keys.KeyA || keys.ArrowLeft) inR -= 1;
+  if (joyActive) { inF -= joyVec.y; inR += joyVec.x; }
 
-  if (joyActive) {
-    inFwd -= joyVec.y;
-    inRight += joyVec.x;
+  const mLen = Math.hypot(inF, inR);
+  if (mLen > 1) { inF /= mLen; inR /= mLen; }
+
+  const sprinting = keys.ShiftLeft || keys.ShiftRight;
+  const maxSpd = sprinting ? 23.0 : 12.5;
+  rexSpeed = mLen * maxSpd;
+
+  if (mLen > 0.05) {
+    const mx = fwdX * inF + rightX * inR;
+    const mz = fwdZ * inF + rightZ * inR;
+    const dx = mx * maxSpd * dt;
+    const dz = mz * maxSpd * dt;
+
+    if (!isBlockedTall(rexPos.x + dx, rexPos.z)) rexPos.x += dx;
+    if (!isBlockedTall(rexPos.x, rexPos.z + dz)) rexPos.z += dz;
+
+    const targetYaw = Math.atan2(-mx, -mz);
+    let diff = targetYaw - rexYaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    rexYaw += diff * Math.min(1, dt * 8.5);
   }
 
-  const moveLen = Math.hypot(inFwd, inRight);
-  if (moveLen > 1) {
-    inFwd /= moveLen;
-    inRight /= moveLen;
+  // Ground elevation (wade slightly into Grand Canal Dock water!)
+  const inWat = isInWater(rexPos.x, rexPos.z);
+  const targetGroundY = inWat ? (walkData.water_y - 0.35) : (walkData.ground_y + 0.14);
+
+  rexVelY -= 32.0 * dt;
+  rexPos.y += rexVelY * dt;
+  if (rexPos.y <= targetGroundY) {
+    if (!grounded && rexVelY < -6.5) {
+      trex.triggerSlam();
+      shakeAmount = Math.max(shakeAmount, 0.95);
+      if (inWat) {
+        audio.playSplash();
+        spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 28.0, 0.85);
+      } else {
+        audio.playSlam();
+        spawnRing(rexPos.x, targetGroundY, rexPos.z, 0xe8d9be, 26.0, 0.72);
+      }
+      if (crowd) crowd.scareRadius(rexPos, 56.0);
+    }
+    rexPos.y = targetGroundY;
+    rexVelY = 0;
+    grounded = true;
   }
 
-  const sprint = keys.ShiftLeft || keys.ShiftRight;
-  if (mode === 'walk') {
-    const speed = sprint ? 11.5 : 5.8;
-    const dx = (fwdX * inFwd + rightX * inRight) * speed * dt;
-    const dz = (fwdZ * inFwd + rightZ * inRight) * speed * dt;
-
-    // Independent X / Z wall sliding
-    if (!isBlockedWalk(playerPos.x + dx, playerPos.z)) playerPos.x += dx;
-    if (!isBlockedWalk(playerPos.x, playerPos.z + dz)) playerPos.z += dz;
-
-    const baseEye = walkData.ground_y + walkData.eye_height;
-    if ((keys.Space || touchUp) && onGround) {
-      velY = 6.2;
-      onGround = false;
+  // Update articulated T-Rex + footsteps
+  const stepped = trex.update(dt, rexSpeed, sprinting, grounded);
+  if (stepped) {
+    shakeAmount = Math.max(shakeAmount, sprinting ? 0.42 : 0.22);
+    if (inWat) {
+      audio.playSplash();
+      spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 14.0, 0.55);
+    } else {
+      audio.playStep(sprinting ? 0.95 : 0.65);
+      spawnRing(rexPos.x, targetGroundY, rexPos.z, 0xd8cbb4, sprinting ? 12.0 : 8.0, 0.45);
     }
-    velY -= 16.5 * dt;
-    playerPos.y += velY * dt;
-    if (playerPos.y <= baseEye) {
-      playerPos.y = baseEye;
-      velY = 0;
-      onGround = true;
-    }
-
-    // Subtle natural walk head-bob
-    if (moveLen > 0.1 && onGround) {
-      walkBobPhase += dt * (sprint ? 12.5 : 8.5);
-    }
-    const bobOffset = onGround ? Math.sin(walkBobPhase) * 0.045 * Math.min(1, moveLen) : 0;
-    camera.position.set(playerPos.x, playerPos.y + bobOffset, playerPos.z);
-    modeChip.textContent = `WALK • ${(playerPos.y - walkData.ground_y).toFixed(1)}m`;
-  } else {
-    // Free-flight drone mode
-    const speed = sprint ? 42.0 : 20.0;
-    const dx = (fwdX * inFwd + rightX * inRight) * speed * dt;
-    const dz = (fwdZ * inFwd + rightZ * inRight) * speed * dt;
-    playerPos.x = THREE.MathUtils.clamp(playerPos.x + dx, walkData.bounds.x_min - 90, walkData.bounds.x_max + 90);
-    playerPos.z = THREE.MathUtils.clamp(playerPos.z + dz, walkData.bounds.z_min - 90, walkData.bounds.z_max + 90);
-
-    let dy = 0;
-    if (keys.Space || touchUp) dy += speed * 0.72 * dt;
-    if (keys.KeyC || keys.ControlLeft || keys.ControlRight || touchDown) dy -= speed * 0.72 * dt;
-    playerPos.y = THREE.MathUtils.clamp(playerPos.y + dy, 3.2, 290.0);
-
-    camera.position.copy(playerPos);
-    modeChip.textContent = `FLY • ${Math.max(0, playerPos.y - walkData.ground_y).toFixed(0)}m ALT`;
   }
 
-  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  trex.root.position.copy(rexPos);
+  trex.root.rotation.y = rexYaw;
 
-  // Nearest landmark detection & auto-discovery
-  let nearest = null;
-  let bestD = Infinity;
+  // Update Dubliners, Dublin Buses & DART Train
+  let startled = 0;
+  if (crowd) {
+    startled = crowd.update(dt, rexPos, trex.roarTimer > 0);
+  }
+  const skinLabel = trex.skinMode === 'google' ? 'GOOGLE T-REX' : 'CHROME DINO';
+  panicChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED`;
+
+  // Smooth orbiting third-person camera
+  const lookTarget = new THREE.Vector3(rexPos.x, rexPos.y + 10.5, rexPos.z);
+  const cx = lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+  const cy = Math.max(walkData.ground_y + 2.2, lookTarget.y + Math.sin(camPitch) * camDist);
+  const cz = lookTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+
+  // Camera shake decay
+  shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
+  const sx = (Math.random() - 0.5) * shakeAmount * 1.4;
+  const sy = (Math.random() - 0.5) * shakeAmount * 1.4;
+  camera.position.lerp(new THREE.Vector3(cx + sx, cy + sy, cz), Math.min(1, dt * 11.0));
+  camera.lookAt(lookTarget);
+
+  skyDome.position.copy(camera.position);
+  updateShadowFollow(rexPos.x, rexPos.z);
+  updateShockwaves(dt);
+  drawMinimap();
+
+  // Nearest landmark
+  let nearest = null, bestD = Infinity;
   for (const lm of walkData.landmarks) {
-    if (!lm.discoverable) continue;
-    const d = Math.hypot(playerPos.x - lm.pos[0], playerPos.z - lm.pos[2]);
-    if (d < bestD) {
-      bestD = d;
-      nearest = lm;
-    }
-    if (mode === 'walk' && d <= lm.radius) {
-      markVisited(lm, false);
-    }
+    const d = Math.hypot(rexPos.x - lm.pos[0], rexPos.z - lm.pos[2]);
+    if (d < bestD) { bestD = d; nearest = lm; }
+    if (d <= lm.radius) markVisited(lm);
   }
-  if (nearest && bestD < 85) {
-    zoneLabel.textContent = nearest.title.toUpperCase();
-  } else {
-    zoneLabel.textContent = 'GRAND CANAL DOCK • DUBLIN 4';
-  }
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'GRAND CANAL DOCK • DUBLIN 4';
 }
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
 
-  if (state === 'title') {
-    orbitAngle += dt * 0.085;
-    const rad = 215;
+  if (state === 'title' && walkData) {
+    titleAngle += dt * 0.16;
+    trex.update(dt, 0, false, true);
+    if (crowd) crowd.update(dt, new THREE.Vector3(999, 0, 999), false);
+    const focus = new THREE.Vector3(rexPos.x, rexPos.y + 10.5, rexPos.z);
     camera.position.set(
-      -25 + Math.cos(orbitAngle) * rad,
-      118 + Math.sin(orbitAngle * 1.4) * 14,
-      25 + Math.sin(orbitAngle) * rad
+      focus.x + Math.cos(titleAngle) * 42,
+      focus.y + 14,
+      focus.z + Math.sin(titleAngle) * 42
     );
-    camera.lookAt(-28, 16, 15);
+    camera.lookAt(focus);
     skyDome.position.copy(camera.position);
-    updateShadowFollow();
+    updateShadowFollow(rexPos.x, rexPos.z);
   } else if (state === 'playing' && walkData) {
-    updatePlayer(dt);
-    skyDome.position.copy(playerPos);
-    updateShadowFollow();
-    drawMinimap();
+    updateGame(dt);
   }
-
   renderer.render(scene, camera);
 }
 
