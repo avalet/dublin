@@ -16,6 +16,7 @@ const loadBar = document.getElementById('load-bar');
 const loadStatus = document.getElementById('load-status');
 const titleScreen = document.getElementById('title-screen');
 const btnPlaySanta = document.getElementById('btn-play-santa');
+const btnPlayWalk = document.getElementById('btn-play-walk');
 const btnPlayTrex = document.getElementById('btn-play-trex');
 const hud = document.getElementById('hud');
 const zoneLabel = document.getElementById('zone-label');
@@ -284,7 +285,7 @@ let waterMaterials = [];
 let shockwaves = [];
 
 let state = 'loading';
-let playMode = 'santa'; // 'santa' (DEFAULT!) | 'trex'
+let playMode = 'santa'; // 'santa' (DEFAULT!) | 'walk' | 'trex'
 let timeIdx = 0;        // 0 = Christmas Eve Night!
 let tourActive = false;
 let tourTime = 0;
@@ -295,6 +296,14 @@ let santaPos = new THREE.Vector3(-25.0, 42.0, 96.0);
 let santaYaw = -0.15;
 let santaVel = new THREE.Vector3();
 let dropCooldown = 0;
+
+// Eye-level Street Walk state (1.75m human eye height!)
+let walkPos = new THREE.Vector3(-25.5, 4.82, 88.0);
+let walkYaw = -0.15;
+let walkVelY = 0;
+let walkGrounded = true;
+let walkBobPhase = 0;
+let walkStepAcc = 0;
 
 // T-Rex state
 let rexPos = new THREE.Vector3(-25.5, 4.82, 88.0);
@@ -413,34 +422,64 @@ function showToast(title, sub) {
   toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 3200);
 }
 
+function cyclePlayMode() {
+  if (playMode === 'santa') setPlayMode('walk');
+  else if (playMode === 'walk') setPlayMode('trex');
+  else setPlayMode('santa');
+}
+
 function setPlayMode(nextMode) {
+  const prevMode = playMode;
   playMode = nextMode;
   victoryModal.classList.add('hidden');
   const isSanta = playMode === 'santa';
+  const isWalk = playMode === 'walk';
+  const isTrex = playMode === 'trex';
+
+  // Keep player at current Dublin location when switching between Santa, Street Walk & T-Rex!
+  if (walkData && prevMode !== nextMode) {
+    const srcPos = prevMode === 'santa' ? santaPos : (prevMode === 'walk' ? walkPos : rexPos);
+    if (isWalk) {
+      walkPos.set(srcPos.x, walkData.ground_y + 0.14, srcPos.z);
+      walkYaw = camYaw; walkVelY = 0; walkGrounded = true;
+    } else if (isTrex) {
+      rexPos.set(srcPos.x, isInWater(srcPos.x, srcPos.z) ? walkData.water_y : walkData.ground_y + 0.14, srcPos.z);
+      rexYaw = camYaw; rexVelY = 0; grounded = true;
+    } else if (isSanta) {
+      santaPos.set(srcPos.x, Math.max(42.0, srcPos.y + 28.0), srcPos.z);
+      santaYaw = camYaw;
+    }
+  }
+
   santa.root.visible = isSanta;
-  trex.root.visible = !isSanta;
+  trex.root.visible = isTrex;
   if (santaGame) {
     santaGame.setVisible(isSanta);
     santaGame.setSnowVisible(isSanta || TIME_PRESETS[timeIdx].id === 'night');
   }
-  btnAction.textContent = isSanta ? '🎁 DROP' : '🦖 ROAR';
-  btnTAction.textContent = isSanta ? '🎁' : '🦖';
-  btnSwitchMode.textContent = isSanta ? '🦖 T-REX' : '🎅 SANTA';
-  btnSkin.classList.toggle('hidden', isSanta);
+  btnAction.textContent = isSanta ? '🎁 DROP' : (isWalk ? '👋 WAVE' : '🦖 ROAR');
+  btnTAction.textContent = isSanta ? '🎁' : (isWalk ? '👋' : '🦖');
+  btnSwitchMode.textContent = isSanta ? '🚶 WALK' : (isWalk ? '🦖 T-REX' : '🎅 SANTA');
+  btnSkin.classList.toggle('hidden', !isTrex);
   btnTDown.classList.toggle('hidden', !isSanta);
   targetCompass.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
     camDist = 36.0; camPitch = 0.30;
-    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • Drag Orbit • V T-Rex • O Tour • H Photo • T Time';
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • Drag Orbit • V Street Walk • O Tour • H Photo • T Time';
     if (santaGame) {
       scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
     }
     audio.playJingleBell();
+  } else if (isWalk) {
+    camPitch = 0.04;
+    desktopHints.textContent = 'WASD Walk • Shift Jog • Drag Look Up/Around • Space Hop • R Wave • P Places • V T-Rex • O Tour • H Photo • T Time';
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 38}`;
+    audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
     desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap Slam • R Roar • Drag Orbit • Scroll Zoom • G Chrome Dino • V Santa • O Tour • H Photo • T Time';
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 7}`;
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 38}`;
     audio.playRoar();
   }
 }
@@ -453,6 +492,10 @@ function doPrimaryAction() {
     santa.waveCheer();
     santaGame.dropPresent(santaPos, santaVel);
     audio.playPresentDrop();
+  } else if (playMode === 'walk') {
+    audio.playJingleBell();
+    if (crowd) crowd.cheerNear(walkPos, 45.0);
+    showToast('NOLLAIG SHONA, DUBLIN!', 'Dubliners along the street wave back!');
   } else {
     audio.playRoar();
     trex.triggerRoar();
@@ -460,12 +503,19 @@ function doPrimaryAction() {
     spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, 0xea4335, 36.0, 0.85);
     if (crowd) {
       const n = crowd.scareRadius(rexPos, 68.0);
-      if (n > 0) showToast('ROOOOAAR!', `Startled ${n} Dubliners across Grand Canal Dock!`);
+      if (n > 0) showToast('ROOOOAAR!', `Startled ${n} Dubliners across Dublin!`);
     }
   }
 }
 
 function doJump() {
+  if (playMode === 'walk') {
+    if (!walkGrounded) return;
+    audio.unlock();
+    walkVelY = 6.8;
+    walkGrounded = false;
+    return;
+  }
   if (playMode !== 'trex' || !grounded) return;
   audio.unlock();
   rexVelY = 14.2;
@@ -475,7 +525,7 @@ function doJump() {
 function markVisited(lm) {
   if (!lm || !lm.discoverable || visited.has(lm.id)) return;
   visited.add(lm.id);
-  if (playMode === 'trex') {
+  if (playMode !== 'santa') {
     scorePill.textContent = `VISITED ${visited.size} / ${walkData.landmarks.length}`;
     showToast(`DISCOVERED: ${lm.title.toUpperCase()}`, lm.subtitle);
   }
@@ -491,6 +541,10 @@ function teleportTo(lm) {
     const targetAlt = lm.id === 'spire_gpo' ? 56.0 : 46.0;
     santaPos.set(lm.pos[0], targetAlt, lm.pos[2] + 22.0);
     santaYaw = lm.yaw; camYaw = lm.yaw;
+    audio.playJingleBell();
+  } else if (playMode === 'walk') {
+    walkPos.set(lm.pos[0], walkData.ground_y + 0.14, lm.pos[2]);
+    walkYaw = lm.yaw; camYaw = lm.yaw; camPitch = 0.05; walkVelY = 0; walkGrounded = true;
     audio.playJingleBell();
   } else {
     rexPos.set(lm.pos[0], isInWater(lm.pos[0], lm.pos[2]) ? walkData.water_y : walkData.ground_y + 0.14, lm.pos[2]);
@@ -579,14 +633,14 @@ function drawMinimap() {
   }
 
   // Player icon + cone
-  const pos = playMode === 'santa' ? santaPos : rexPos;
-  const yaw = playMode === 'santa' ? santaYaw : rexYaw;
+  const pos = playMode === 'santa' ? santaPos : (playMode === 'walk' ? walkPos : rexPos);
+  const yaw = playMode === 'santa' ? santaYaw : (playMode === 'walk' ? camYaw : rexYaw);
   const [px, py] = toPx(pos.x, pos.z);
   const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
   ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 18, ang - 0.55, ang + 0.55); ctx.closePath();
-  ctx.fillStyle = playMode === 'santa' ? 'rgba(250, 204, 21, 0.35)' : 'rgba(234, 67, 53, 0.35)'; ctx.fill();
+  ctx.fillStyle = playMode === 'santa' ? 'rgba(250, 204, 21, 0.35)' : (playMode === 'walk' ? 'rgba(52, 211, 153, 0.42)' : 'rgba(234, 67, 53, 0.35)'); ctx.fill();
   ctx.beginPath(); ctx.arc(px, py, 5.2, 0, Math.PI * 2);
-  ctx.fillStyle = playMode === 'santa' ? '#dc2626' : '#ea4335'; ctx.fill();
+  ctx.fillStyle = playMode === 'santa' ? '#dc2626' : (playMode === 'walk' ? '#10b981' : '#ea4335'); ctx.fill();
   ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
 }
 
@@ -601,9 +655,9 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyR') doPrimaryAction();
   else if (code === 'Space') {
     e.preventDefault();
-    if (playMode === 'trex') doJump();
+    if (playMode === 'trex' || playMode === 'walk') doJump();
   }
-  else if (code === 'KeyV') setPlayMode(playMode === 'santa' ? 'trex' : 'santa');
+  else if (code === 'KeyV') cyclePlayMode();
   else if (code === 'KeyG' && playMode === 'trex') {
     const sk = trex.toggleSkin();
     btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
@@ -629,7 +683,10 @@ window.addEventListener('mouseup', () => { isDragging = false; });
 window.addEventListener('mousemove', (e) => {
   if (state !== 'playing' || !isDragging) return;
   camYaw -= (e.clientX - lastPX) * 0.0055;
-  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.05, 1.22);
+  const minP = playMode === 'walk' ? -0.65 : 0.05;
+  const maxP = playMode === 'walk' ? 0.95 : 1.22;
+  const pSign = playMode === 'walk' ? -1.0 : 1.0;
+  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045 * pSign, minP, maxP);
   lastPX = e.clientX; lastPY = e.clientY;
 });
 canvas.addEventListener('wheel', (e) => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 8.5, 125.0); }, { passive: true });
@@ -643,7 +700,10 @@ canvas.addEventListener('touchmove', (e) => {
   if (state !== 'playing') return;
   for (const t of e.changedTouches) if (t.identifier === touchLookId) {
     camYaw -= (t.clientX - touchLX) * 0.006;
-    camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005, 0.05, 1.22);
+    const minP = playMode === 'walk' ? -0.65 : 0.05;
+    const maxP = playMode === 'walk' ? 0.95 : 1.22;
+    const pSign = playMode === 'walk' ? -1.0 : 1.0;
+    camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005 * pSign, minP, maxP);
     touchLX = t.clientX; touchLY = t.clientY;
   }
 }, { passive: true });
@@ -665,7 +725,7 @@ const resetJoy = () => { joyActive = false; joyId = null; joyVec.x = 0; joyVec.y
 joyZone.addEventListener('touchend', resetJoy); joyZone.addEventListener('touchcancel', resetJoy);
 
 btnTAction.addEventListener('touchstart', (e) => { e.preventDefault(); doPrimaryAction(); });
-btnTUp.addEventListener('touchstart', (e) => { e.preventDefault(); if (playMode === 'trex') doJump(); else touchUp = true; });
+btnTUp.addEventListener('touchstart', (e) => { e.preventDefault(); if (playMode === 'trex' || playMode === 'walk') doJump(); else touchUp = true; });
 btnTUp.addEventListener('touchend', () => { touchUp = false; });
 btnTDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown = true; });
 btnTDown.addEventListener('touchend', () => { touchDown = false; });
@@ -686,6 +746,9 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
+  { pos: [-1918, 9, 1148], look: [-1888, 13, 1096] },   // Portobello House (1807), Copper Cupola, Lock 6 & Chained Bollards!
+  { pos: [-1926, 7.2, 708], look: [-1906, 8.5, 752] },  // Eye-Level Camden Street Walk & The Bleeding Horse (1649)!
+  { pos: [-1655, 14, 618], look: [-1605, 10, 545] },    // Iveagh Gardens Twin Angel Fountains & National Concert Hall!
   { pos: [-1631, 10, -4], look: [-1605, 13, -145] },    // Grafton Street 'NOLLAIG SHONA DUIT' Lights & Bewley's!
   { pos: [-1624, 14, 44], look: [-1660, 18, 24] },      // St Stephen's Green Shopping Centre Conservatory & Fusiliers' Arch!
   { pos: [-1462, 22, 218], look: [-1322, 18, 146] },    // St Stephen's Green Lake, Formal Garden & The Shelbourne Hotel!
@@ -758,9 +821,10 @@ function updateCompass() {
 }
 
 btnPlaySanta.addEventListener('click', () => startGame('santa'));
+if (btnPlayWalk) btnPlayWalk.addEventListener('click', () => startGame('walk'));
 btnPlayTrex.addEventListener('click', () => startGame('trex'));
 btnAction.addEventListener('click', doPrimaryAction);
-btnSwitchMode.addEventListener('click', () => setPlayMode(playMode === 'santa' ? 'trex' : 'santa'));
+btnSwitchMode.addEventListener('click', cyclePlayMode);
 btnSkin.addEventListener('click', () => { const sk = trex.toggleSkin(); btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME'; });
 btnTour.addEventListener('click', () => toggleTour());
 btnPhoto.addEventListener('click', () => togglePhotoMode(true));
@@ -783,8 +847,10 @@ function startGame(chosenMode = 'santa') {
   setPlayMode(chosenMode);
   if (chosenMode === 'santa') {
     showToast('HO HO HO! FLY OVER DUBLIN!', 'Aim the ring over glowing chimneys & press R or 🎁 DROP!');
+  } else if (chosenMode === 'walk') {
+    showToast('DUBLIN STREET WALK!', 'Walk eye-level past 3D shopfronts, pubs, Dublinbikes & An Post boxes — press P to jump to Camden St or Portobello!');
   } else {
-    showToast('ROOOOAAR!', 'Stomp Barrow Street, splash the dock, & press R to roar!');
+    showToast('ROOOOAAR!', 'Stomp Dublin streets, splash the Liffey & canals, & press R to roar!');
   }
 }
 
@@ -826,7 +892,9 @@ async function init() {
         mn.includes('bolands_sign_gold') || mn.includes('bolands_mural') ||
         mn.includes('chq_sign') || mn.includes('theatre_crimson') ||
         mn.includes('templebar_sign') || mn.includes('grafton_nollaig') ||
-        mn.includes('bewleys_sign') || mn.includes('shelbourne_sign')
+        mn.includes('bewleys_sign') || mn.includes('shelbourne_sign') ||
+        mn.includes('whelans_sign') || mn.includes('bleedinghorse_sign') ||
+        mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
         stalkEmissives.push(m);
@@ -857,7 +925,7 @@ async function init() {
         if (streamChip) streamChip.classList.add('hidden');
         if (!announcedAllReady && state === 'playing') {
           announcedAllReady = true;
-          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Explore Google HQ, Beckett Bridge, Custom House, O\'Connell St, Temple Bar, Grafton St & St Stephen\'s Green!');
+          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Explore Docklands, Custom House, Temple Bar, Grafton St, Stephen\'s Green & Portobello!');
         }
       } else if (streamChip) {
         streamChip.classList.remove('hidden');
@@ -897,6 +965,7 @@ async function init() {
     santa.root.position.copy(santaPos);
     santa.root.rotation.y = santaYaw;
     rexPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
+    walkPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
     trex.root.position.copy(rexPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
@@ -1094,7 +1163,77 @@ function updateTrex(dt) {
     if (d < bestD) { bestD = d; nearest = lm; }
     if (d <= lm.radius) markVisited(lm);
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY • DOCKLANDS TO STEPHEN\'S GREEN';
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY • DOCKLANDS TO PORTOBELLO';
+}
+
+function updateWalk(dt) {
+  if (keys.KeyQ) camYaw += 2.1 * dt;
+  if (keys.KeyE) camYaw -= 2.1 * dt;
+
+  const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+  let inF = 0, inR = 0;
+  if (keys.KeyW || keys.ArrowUp) inF += 1;
+  if (keys.KeyS || keys.ArrowDown) inF -= 1;
+  if (keys.KeyD || keys.ArrowRight) inR += 1;
+  if (keys.KeyA || keys.ArrowLeft) inR -= 1;
+  if (joyActive) { inF -= joyVec.y; inR += joyVec.x; }
+
+  const mLen = Math.hypot(inF, inR);
+  if (mLen > 1) { inF /= mLen; inR /= mLen; }
+  const jogging = keys.ShiftLeft || keys.ShiftRight;
+  const maxSpd = jogging ? 13.0 : 6.4;
+  const spd = mLen * maxSpd;
+
+  const b = walkData.bounds;
+  if (mLen > 0.05) {
+    const mx = (fwdX * inF + rightX * inR) * maxSpd * dt;
+    const mz = (fwdZ * inF + rightZ * inR) * maxSpd * dt;
+    const nx = THREE.MathUtils.clamp(walkPos.x + mx, b.x_min + 6, b.x_max - 6);
+    const nz = THREE.MathUtils.clamp(walkPos.z + mz, b.z_min + 6, b.z_max - 6);
+    if (!isBlockedTall(nx, walkPos.z)) walkPos.x = nx;
+    if (!isBlockedTall(walkPos.x, nz)) walkPos.z = nz;
+    walkBobPhase += dt * (jogging ? 13.5 : 8.5);
+    walkStepAcc += dt * (jogging ? 3.2 : 1.9);
+    if (walkStepAcc >= 1.0 && walkGrounded) {
+      walkStepAcc = 0;
+      audio.playStep(jogging ? 0.22 : 0.12);
+    }
+  } else {
+    walkBobPhase += dt * 1.4;
+  }
+
+  const targetGY = walkData.ground_y + 0.14;
+  walkVelY -= 20.0 * dt;
+  walkPos.y += walkVelY * dt;
+  if (walkPos.y <= targetGY) { walkPos.y = targetGY; walkVelY = 0; walkGrounded = true; }
+  walkYaw = camYaw;
+
+  const eyeHeight = 1.78 + (mLen > 0.05 && walkGrounded ? Math.sin(walkBobPhase) * (jogging ? 0.08 : 0.045) : 0);
+  const eyePos = new THREE.Vector3(walkPos.x, walkPos.y + eyeHeight, walkPos.z);
+  camera.position.lerp(eyePos, Math.min(1, dt * 18.0));
+  const lookDirX = -Math.sin(camYaw) * Math.cos(camPitch);
+  const lookDirY = Math.sin(camPitch);
+  const lookDirZ = -Math.cos(camYaw) * Math.cos(camPitch);
+  camera.lookAt(camera.position.x + lookDirX * 20, camera.position.y + lookDirY * 20, camera.position.z + lookDirZ * 20);
+
+  if (crowd) crowd.update(dt, walkPos, false, true);
+  if (santaGame) santaGame.updateSnow(dt, walkPos);
+  skyDome.position.copy(camera.position);
+  _tmpVel.set(fwdX * spd, 0, fwdZ * spd);
+  if (streaming) streaming.update(dt, walkPos, _tmpVel, maxSpd, camera.position.y, renderer);
+  localCityLight.position.set(walkPos.x + fwdX * 6, walkPos.y + 5.5, walkPos.z + fwdZ * 6);
+  updateShadowFollow(walkPos.x, walkPos.z);
+  drawMinimap();
+
+  let nearest = null, bestD = Infinity;
+  for (const lm of walkData.landmarks) {
+    const d = Math.hypot(walkPos.x - lm.pos[0], walkPos.z - lm.pos[2]);
+    if (d < bestD) { bestD = d; nearest = lm; }
+    if (d <= lm.radius) markVisited(lm);
+  }
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN STREET WALK • DOCKLANDS TO PORTOBELLO';
+  statusChip.textContent = `🚶 STREET WALK • ${jogging ? 'JOGGING' : 'STROLLING'} • EYE LEVEL`;
 }
 
 function animate() {
@@ -1124,6 +1263,7 @@ function animate() {
     }
     if (tourActive) updateTour(dt);
     else if (playMode === 'santa') updateSanta(dt);
+    else if (playMode === 'walk') updateWalk(dt);
     else updateTrex(dt);
   }
   renderer.render(scene, camera);

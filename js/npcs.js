@@ -24,6 +24,8 @@ const DUBLIN_QUIPS = [
   'Pint in Temple Bar!',
   'Meet ya at Fusiliers’ Arch!',
   'Coffee in Bewley’s!',
+  'Pint at The Bleeding Horse!',
+  'Stroll down Portobello Canal!',
 ];
 const SANTA_QUIPS = [
   'Look up, it’s Santa!',
@@ -38,6 +40,8 @@ const SANTA_QUIPS = [
   'Santa loves Dublin!',
   'Santa’s over Ha’penny Bridge!',
   'Grafton St lights are class!',
+  'Live gig at Whelan’s tonight!',
+  'Portobello looks magical!',
 ];
 
 function makeBubbleTexture(text) {
@@ -429,7 +433,7 @@ export class DublinCrowdManager {
     ];
     const lanMats = [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853].map((c) => new THREE.MeshBasicMaterial({ color: c }));
 
-    const count = 180;
+    const count = 210;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -506,8 +510,9 @@ export class DublinCrowdManager {
       'G2  LIFFEY QUAYS', 'C3  CUSTOM HOUSE', '14  TARA STREET',
       '46A  O\'CONNELL ST', '27  COLLEGE GREEN',
       '11  STEPHEN\'S GREEN', '145  DAWSON ST',
+      '15  CAMDEN / RATHMINES', '14  CHARLEMONT',
     ];
-    for (let i = 0; i < bPaths.length && i < 11; i++) {
+    for (let i = 0; i < bPaths.length && i < 13; i++) {
       const pts = bPaths[i];
       if (pts.length < 2) continue;
       const mesh = createDublinBus(routes[i % routes.length]);

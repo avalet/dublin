@@ -54,6 +54,10 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('grafton') ||
     nm.includes('stephen') ||
     nm.includes('shelbourne') ||
+    nm.includes('portobello') ||
+    nm.includes('camden') ||
+    nm.includes('iveagh') ||
+    nm.includes('harcourt') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||

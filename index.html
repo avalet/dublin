@@ -36,15 +36,16 @@
   <!-- Title Overlay (live snowy Christmas Eve orbit over Barrow Street!) -->
   <div id="title-screen" class="overlay hidden">
     <div class="title-card">
-      <div class="brand-kicker">NOLLAIG SHONA &bull; DOCKLANDS, TEMPLE BAR, GRAFTON ST &amp; STEPHEN'S GREEN</div>
+      <div class="brand-kicker">NOLLAIG SHONA &bull; DOCKLANDS, TEMPLE BAR, GRAFTON ST, STEPHEN'S GREEN &amp; PORTOBELLO</div>
       <h1 class="brand-title">SANTA IN DUBLIN</h1>
-      <p class="brand-subtitle">Deliver 48 presents across Google HQ, Beckett Bridge, The Custom House, The Spire, GPO, Ha'penny Bridge, Temple Bar, Grafton Street &amp; St Stephen's Green</p>
+      <p class="brand-subtitle">Deliver 56 presents across 7 districts &mdash; or walk eye-level down Camden St, Grafton St, Temple Bar, Portobello &amp; Barrow St</p>
     </div>
     <div class="title-btn-group">
       <button id="btn-play-santa" class="btn-primary pulse">🎅 FLY SANTA'S SLEIGH</button>
-      <button id="btn-play-trex" class="btn-secondary">🦖 STOMP AS GOOGLE T-REX</button>
+      <button id="btn-play-walk" class="btn-secondary">🚶 STREET WALK</button>
+      <button id="btn-play-trex" class="btn-secondary">🦖 GOOGLE T-REX</button>
     </div>
-    <div class="title-hint">6 Stitched Districts (2.17 km × 1.54 km • GTA-Style Velocity Streaming &amp; Batched Sectors): Google HQ • Beckett Bridge • Custom House • O'Connell St &amp; Spire • Ha'penny Bridge &amp; Temple Bar • Grafton St &amp; St Stephen's Green • 2 DART Trains, 2 Luas Trams, Liffey Boat, 11 Buses &amp; 180 Dubliners</div>
+    <div class="title-hint">7 Stitched Districts (2.41 km × 2.31 km • GTA Velocity Streaming + Street-View Eye-Level Details): Google HQ • Beckett Bridge • Custom House • O'Connell St &amp; Spire • Temple Bar • Grafton St &amp; Stephen's Green • Portobello, Camden St &amp; Iveagh Gardens</div>
   </div>
 
   <!-- Game HUD -->
@@ -65,10 +66,10 @@
 
     <!-- Top Right: Score & Quick Actions -->
     <div class="hud-top-right">
-      <div id="score-pill" class="hud-pill amber">🎁 0 / 48 &bull; 0 PTS</div>
+      <div id="score-pill" class="hud-pill amber">🎁 0 / 56 &bull; 0 PTS</div>
       <div class="hud-btn-row">
-        <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar [Space / R]">🎁 DROP</button>
-        <button id="btn-switch-mode" class="hud-btn" title="Switch Santa Sleigh / Giant T-Rex [V]">🦖 T-REX</button>
+        <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar / Wave [Space / R]">🎁 DROP</button>
+        <button id="btn-switch-mode" class="hud-btn" title="Cycle Santa / Street Walk / Giant T-Rex [V]">🚶 WALK</button>
         <button id="btn-skin" class="hud-btn hidden" title="Toggle Google / Chrome Dino [G]">🎨 GOOGLE</button>
         <button id="btn-tour" class="hud-btn" title="Cinematic Autopilot Tour [O]">🎬 TOUR</button>
         <button id="btn-photo" class="hud-btn" title="HUD-Free Photo Mode [H]">📸</button>
@@ -115,22 +116,22 @@
   <div id="places-drawer" class="drawer hidden">
     <div class="drawer-header">
       <div>
-        <div class="drawer-kicker">DOCKLANDS, TEMPLE BAR &amp; STEPHEN'S GREEN &bull; DUBLIN</div>
+        <div class="drawer-kicker">DOCKLANDS, TEMPLE BAR, STEPHEN'S GREEN &amp; PORTOBELLO &bull; DUBLIN</div>
         <h2 class="drawer-title">Landmarks &amp; Fast Travel</h2>
       </div>
       <button id="btn-close-places" class="hud-btn">✕</button>
     </div>
     <div id="places-list" class="places-list"></div>
     <div class="drawer-footer">
-      Click any landmark to jump there instantly. Press <b>V</b> anytime to switch between <b>Santa's Sleigh</b> and <b>Giant Google T-Rex</b>!
+      Click any landmark to jump there instantly. Press <b>V</b> anytime to cycle <b>Santa's Sleigh</b>, <b>Eye-Level Street Walk</b> &amp; <b>Giant Google T-Rex</b>!
     </div>
   </div>
 
-  <!-- Victory Modal (all 20 presents delivered!) -->
+  <!-- Victory Modal (all 56 presents delivered!) -->
   <div id="victory-modal" class="drawer hidden">
     <div class="victory-body">
       <div class="brand-kicker">NOLLAIG SHONA &bull; MISSION COMPLETE</div>
-      <h2 class="victory-title">ALL 48 PRESENTS DELIVERED!</h2>
+      <h2 class="victory-title">ALL 56 PRESENTS DELIVERED!</h2>
       <p id="victory-score" class="victory-sub">Final Score: 0 PTS</p>
       <div class="title-btn-group">
         <button id="btn-replay-santa" class="btn-primary">🎅 DELIVER AGAIN</button>
