@@ -654,12 +654,13 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
-  { pos: [-18, 42, 130], look: [-21, 14, 48] },     // Barrow St Skybridge
-  { pos: [65, 58, 12], look: [-10, 22, -45] },      // Google HQ & Gordon House
-  { pos: [-138, 38, -22], look: [-110, 12, -145] }, // Grand Canal Basin & Boats
-  { pos: [-145, 54, -270], look: [-168, 22, -225] },// Alto Vetro 52m Tower
-  { pos: [-102, 48, -338], look: [-202, 16, -446] },// Grand Canal Square & Theatre
-  { pos: [-165, 52, -525], look: [-192, 24, -478] },// Marker Hotel Sky Terrace
+  { pos: [-116, 18, -208], look: [-46, 26, -154] },  // Bolands 1 & 2 Twin Bridges (User Photo View!)
+  { pos: [-18, 42, 130], look: [-21, 14, 48] },      // Barrow St Skybridge
+  { pos: [65, 58, 12], look: [-10, 22, -45] },       // Google HQ & Gordon House
+  { pos: [-138, 38, -22], look: [-110, 12, -145] },  // Grand Canal Basin & Boats
+  { pos: [-145, 54, -270], look: [-168, 22, -225] }, // Alto Vetro 52m Tower
+  { pos: [-102, 48, -338], look: [-202, 16, -446] }, // Grand Canal Square & Theatre
+  { pos: [-165, 52, -525], look: [-192, 24, -478] }, // Marker Hotel Sky Terrace
 ];
 
 function updateTour(dt) {
@@ -800,12 +801,14 @@ async function init() {
             m.emissive.setHex(0xffffff);
             m.emissiveIntensity = TIME_PRESETS[0].windowGlow;
             facadeEmissives.push(m);
-          } else if (mn.includes('red_light_stalk')) {
+          } else if (mn.includes('red_light_stalk') || mn.includes('bolands_sign_gold') || mn.includes('bolands_mural')) {
             m.emissiveIntensity = TIME_PRESETS[0].stalkBoost;
             stalkEmissives.push(m);
           } else if (
             mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') ||
             mn.includes('warm_window_glow') || mn.includes('festive_bulb') ||
+            mn.includes('boardwalk_led') || mn.includes('theatre_green_led') ||
+            mn.includes('theatre_white_rim') || mn.includes('bolands_cafe_indigo') ||
             mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
             mn.includes('xmas_')
           ) {
